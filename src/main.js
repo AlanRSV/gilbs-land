@@ -1,8 +1,8 @@
-// GILB's Land: the page. Phase 1 (docs/PLAN.md): the theme, Retro theme and layout editors moved from
-// Echo Library, with the player opened here to save, list and delete files.
+// GILB's Land: the page (docs/PLAN.md). The bundle editor (phase 3: a theme and its layout together), with
+// the player opened here to save, list and delete files.
 import { state, esc, setRender, toast } from './app.js';
 import { canOpenFolders, pickPlayer, isGilbPlayer } from './player.js';
-import { themeEd, renderThemes, setupThemes } from './editor.js';
+import { bun, renderBundle, setupBundle, loadDraft, startFromStarter } from './bundle.js';
 
 const app = document.getElementById('app');
 
@@ -47,13 +47,13 @@ function render() {
       </header>
       <main class="main" style="max-width:1100px;margin:0 auto;width:100%">
         ${notice()}
-        ${renderThemes()}
+        ${renderBundle()}
         <p class="faint" style="font-size:13px;margin:0">Themes and layouts for <b>GILB</b>, the firmware for the SNOWSKY Echo Mini.
           Files are made here, in your browser; nothing is uploaded. Covers, tags and playlists:
           <a href="${ECHO_LIBRARY}" target="_blank" rel="noopener">Echo Library</a>.</p>
       </main>
     </div>`;
-  setupThemes();
+  setupBundle();
 }
 setRender(render);
 
@@ -79,7 +79,8 @@ app.addEventListener('click', async (e) => {
   }
 });
 
-// ?look=retro or ?look=layout opens that editor (links from Echo Library and the GILB site)
+loadDraft();
+// ?look=retro starts a Retro bundle (links from Echo Library and the GILB site)
 const look = new URLSearchParams(location.search).get('look');
-if (['modern', 'retro', 'layout'].includes(look)) themeEd.look = look;
+if (look === 'retro' && bun.look !== 'retro') { startFromStarter('retro', 'LCD'); bun.from = 's:retro:LCD'; }
 render();

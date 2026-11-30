@@ -4,16 +4,21 @@ Make, preview and install themes and layouts for [GILB](https://github.com/AlanR
 the SNOWSKY Echo Mini. Everything runs in your browser: open the player in Chrome or Edge on a computer and
 save straight to it, or download the files and copy them over yourself.
 
-- **Modern themes**: four colours make the other 21, or set all 25 yourself. Colours from a picture.
-- **Retro themes**: glass, ink and highlight; the player works out the rest.
-- **Layouts**: move, resize and add to what Now Playing, the lists, the header and the other screens show.
+A **bundle** is a colour theme and the layout that goes with it, made in one editor with one live preview
+(the layout drawn in the theme's colours) and saved as two files of the same name:
+
+- **Colours**: Modern (four colours make the other 21, or set all 25) or Retro (glass, ink and highlight;
+  the player works out the rest). Colours from a picture. A Colour check shows every colour role.
+- **Layout**: the Look's built-in one (no file), or your own: move, resize and add to what Now Playing,
+  the lists, the header and the other screens show.
+- **Save to player** writes both files and selects the layout; or download them.
 
 Every preview shows the colours the player's 16-bit screen really shows. The files are read the way the
 player reads them (a comment after a value, for example, makes the player skip that line, and the
 site does the same).
 
-Coming next (see [docs/PLAN.md](docs/PLAN.md)): one editor for a theme and its layout together, a gallery of
-bundles starting with GILB's built-in themes, and uploads for members of the GILB Testers Discord.
+Coming next (see [docs/PLAN.md](docs/PLAN.md)): a gallery of bundles starting with GILB's built-in themes,
+and uploads for members of the GILB Testers Discord.
 
 ## Develop
 
@@ -39,7 +44,9 @@ The built-in themes and layouts come from the firmware: with a GILB checkout nex
 | `src/layouts.js` | layout files: read, write, draw |
 | `src/themepreview.js` | the preview screens |
 | `src/gallerylint.js` | the strict checks for shared files (editor, server, tests) |
-| `src/editor.js` | the Modern, Retro and layout editors |
+| `src/bundle.js` | the bundle editor: name, Look, colours, layout, save, download |
+| `src/editor.js` | the editors' shared parts: colour state, colours from a picture, the layout panel and canvas |
+| `src/gallery.js` | installing a bundle: what to write, and the GILB.CFG edit that selects its layout |
 | `src/player.js` | opening the player and writing to it |
 | `server/server.js` | the server (static files now; uploads later) |
 | `scripts/export-builtins.mjs` | the built-ins from the firmware source |
