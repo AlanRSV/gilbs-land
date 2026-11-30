@@ -15,7 +15,7 @@ import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, draw
 import { themeEd, layEd, layoutParts, layoutProps, layoutUnder, wireLayout, isOther, layFile, pictureBlock, setupPicture,
   SIMPLE, pick4 } from './editor.js';
 import { lintBundle } from './gallerylint.js';
-import { installPlan, cfgEdit, CFG_FILE, themeDirOf, layoutKeyOf, downloadNames, FOLDER_MAX } from './gallery.js';
+import { installPlan, cfgEdit, CFG_FILE, themeDirOf, layoutKeyOf, themeKeyOf, downloadNames, FOLDER_MAX } from './gallery.js';
 
 const DRAFT_KEY = 'gilbs-land.draft';
 const lookName = (look) => (look === 'retro' ? 'Retro' : 'Modern');
@@ -26,7 +26,10 @@ export const bun = {
   name: 'My bundle',
   look: 'modern',
   layout: 'builtin',             // 'builtin': the Look's own layout, no file; 'own': layEd's
-  tab: 'start',                  // the step shown: start, colours, layout, finish
+  theme: 'own',                  // 'own': themeEd's colours, a theme file; 'builtin': themeBuiltin, no file (layout makers)
+  themeBuiltin: 'Classic',       // the built-in theme of the Look, when theme is 'builtin'
+  full: null,                    // { dir, max, files } after a save found that folder full (Finish lists it, with Delete)
+  tab: 'start',                // the step shown: start, colours, layout, finish
   screen: 'np',                  // the preview: a layout screen, or 'check' (every colour role)
   from: 's:modern:Pink',         // s:<look>:<starter>, p:<name> (a bundle on the player)
   useLayout: true,               // Save to player also selects its layout (GILB.CFG)
@@ -37,14 +40,24 @@ export const bun = {
 };
 
 // ---- the theme's colours as the player shows them, for the preview ----
-const rawColors = () => (bun.look === 'retro' ? retroDerive(themeEd.retro.c, themeEd.retro.extra) : themeEd.colors);
+const builtinList = () => (bun.look === 'retro' ? RETRO_BUILTINS : BUILTINS);
+const builtinName = () => (builtinList().some((b) => b.name === bun.themeBuiltin) ? bun.themeBuiltin : builtinList()[0].name);
+function rawColors() {
+  if (bun.theme === 'builtin') {
+    const n = builtinName();
+    return bun.look === 'retro' ? retroDerive(RETRO_BUILTINS.find((b) => b.name === n)) : BUILTINS.find((b) => b.name === n).colors;
+  }
+  return bun.look === 'retro' ? retroDerive(themeEd.retro.c, themeEd.retro.extra) : themeEd.colors;
+}
 const shownColors = () => Object.fromEntries(Object.entries(rawColors()).map(([k, v]) => [k, shown(v)]));
 layEd.colorsFn = shownColors;
 
-const themeText = () => (bun.look === 'retro'
+/** The theme file's text, or null: a built-in theme has no file. */
+const themeText = () => (bun.theme === 'builtin' ? null : bun.look === 'retro'
   ? retroFileText(bun.name, themeEd.retro.c, themeEd.retro.extra) : themeFileText(bun.name, themeEd.colors));
 const layoutText = () => (bun.layout === 'own' ? layoutFileText(bun.name, layFile()) : null);
-const lint = () => lintBundle({ name: bun.name, look: bun.look, theme: { text: themeText() },
+const lint = () => lintBundle({ name: bun.name, look: bun.look,
+  theme: bun.theme === 'builtin' ? { builtin: builtinName() } : { text: themeText() },
   layout: bun.layout === 'own' ? { text: layoutText() } : { builtin: true } }, []);
 
 function useBuiltinLayout() {
@@ -64,6 +77,7 @@ export function startFromStarter(look, name) {
     themeEd.base = pick4(themeEd.colors);
   }
   bun.layout = 'builtin';
+  bun.theme = 'own';
   useBuiltinLayout();
   bun.name = `${name} copy`.replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 23);
 }
@@ -73,6 +87,7 @@ function saveDraft() {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({
       name: bun.name, look: bun.look, layout: bun.layout, from: bun.from, useLayout: bun.useLayout, tab: bun.tab,
+      theme: bun.theme, themeBuiltin: bun.themeBuiltin,
       colors: themeEd.colors, base: themeEd.base, mode: themeEd.mode, retro: { c: themeEd.retro.c, extra: themeEd.retro.extra },
       parts: bun.layout === 'own' ? layFile() : null,
     }));
@@ -84,6 +99,8 @@ export function loadDraft() {
   if (!d || typeof d !== 'object') return startFromStarter('modern', 'Pink');
   Object.assign(bun, { name: d.name ?? bun.name, look: d.look === 'retro' ? 'retro' : 'modern', from: d.from || '', useLayout: d.useLayout !== false });
   if (STEPS.some(([s]) => s === d.tab)) bun.tab = d.tab;
+  bun.theme = d.theme === 'builtin' ? 'builtin' : 'own';
+  if (typeof d.themeBuiltin === 'string') bun.themeBuiltin = d.themeBuiltin;
   if (d.colors) themeEd.colors = { ...themeEd.colors, ...d.colors };
   if (d.base) themeEd.base = d.base;
   if (d.mode) themeEd.mode = d.mode;
@@ -131,7 +148,25 @@ function stepStart() {
     ${mine}`;
 }
 
+function themeChoice() {
+  const choice = (v, label, sub) => `<label class="choice">
+      <input type="radio" name="bc-theme" value="${v}" ${bun.theme === v ? 'checked' : ''}>
+      <span><b>${label}</b><span>${sub}</span></span></label>`;
+  return `${choice('own', 'My own colours', 'Saved as a theme file of the bundle’s name.')}
+    ${choice('builtin', 'A built-in theme', `One of the ${lookName(bun.look)} look’s own themes, no theme file: for a bundle that’s all about its layout.`)}`;
+}
+
 function stepColours() {
+  if (bun.theme === 'builtin') {
+    const cur = builtinName();
+    return `<div class="panel-head"><h2>Colours</h2><p>Use one of GILB’s themes as it is, and make the layout yours.</p></div>
+      ${themeChoice()}
+      <div class="starters">${builtinList().map((b) => {
+        const [bg, bars] = bun.look === 'retro' ? [b.glass, [b.ink, b.ink, b.highlight]] : [b.colors.background, [b.colors.text, b.colors.accent, b.colors.sel_bg]];
+        return `<button type="button" class="starter" data-bc-builtin="${esc(b.name)}" aria-pressed="${b.name === cur}">${mini(bg, bars)}<span>${esc(b.name)}</span></button>`;
+      }).join('')}</div>
+      ${bun.layout === 'own' ? '' : '<p class="hint">A bundle needs something of its own: choose <b>My own layout</b> in the Layout step.</p>'}`;
+  }
   const bad = bun.look === 'retro' ? retroReadability(themeEd.retro.c, themeEd.retro.extra) : readability(themeEd.colors);
   const readable = `<div class="readable" id="bc-readable">${bad.length
     ? `<b style="color:var(--warn)">May be hard to read:</b> ${bad.map((x) => `${esc(x.label)} (contrast ${x.ratio.toFixed(1)}, aim for ${x.want}+)`).join('; ')}.`
@@ -139,6 +174,7 @@ function stepColours() {
   if (bun.look === 'retro') {
     const r = themeEd.retro;
     return `<div class="panel-head"><h2>Colours</h2><p>Three colours; the player works out the rest (faint segments, the darker panel, dim text).</p></div>
+      ${themeChoice()}
       ${pictureBlock('bc', 'retro')}
       <div class="swatches">${RETRO_KEYS.map((k) => swatch('data-bc-retro', k.key, r.c[k.key], k.label, k.hint)).join('')}</div>
       ${Object.keys(r.extra).length ? `<p class="hint">Also in the file it came from: ${Object.keys(r.extra).map(esc).join(', ')} (kept; the gallery takes glass, ink and highlight only).</p>` : ''}
@@ -152,6 +188,7 @@ function stepColours() {
     : `<div class="scroll">${groups.map((g) => `<div class="group-title">${esc(g)}</div><div class="swatches">
         ${TOKENS.filter((x) => x.group === g).map((x) => swatch('data-bc-key', x.key, t.colors[x.key], x.label, x.hint)).join('')}</div>`).join('')}</div>`;
   return `<div class="panel-head"><h2>Colours</h2><p>Pick colours and watch the player change. They’re shown as its 16-bit screen shows them.</p></div>
+    ${themeChoice()}
     <div class="row" style="justify-content:space-between">
       <div class="seg" role="group" aria-label="How many colours">
         <button type="button" data-bc-mode="simple" aria-pressed="${t.mode === 'simple'}">Simple</button>
@@ -186,28 +223,44 @@ const badgeHtml = (L) => (L.errors.length
 function stepFinish(L) {
   const canSave = !!state.root && state.fw.id === 'rechord';
   const onP = bun.from.startsWith('p:') && bun.onPlayer?.themes.some((t) => 'p:' + t.name === bun.from);
-  const dirs = `<span class="mono">${themeDirOf(bun.look)}</span>${bun.layout === 'own' ? ` and <span class="mono">${LAYOUT_DIR}</span>` : ''}`;
+  const ownT = bun.theme === 'own', ownL = bun.layout === 'own';
+  const mono = (s) => `<span class="mono">${esc(s)}</span>`;
+  const files = [ownT && themeDirOf(bun.look), ownL && LAYOUT_DIR].filter(Boolean);
   const connect = !canSave && canOpenFolders ? `<div class="connect-box">
       <span>Connect your Echo Mini by USB (Disk mode) to save straight to it.</span>
       <button type="button" class="btn primary" data-action="pick">Open the player</button></div>` : '';
-  return `<div class="panel-head"><h2>Finish</h2><p>Save “${esc(bun.name || '…')}” as ${bun.layout === 'own' ? 'two files' : 'a theme file'}: ${dirs}.</p></div>
+  const switchTo = [ownL ? 'its layout' : 'the built-in layout', ...(ownT ? [] : [`the ${builtinName()} theme`])].join(' and ');
+  const full = bun.full ? `<div class="sub-card" id="bc-full">
+      <b>${mono(bun.full.dir)} is full</b>
+      <p class="hint">The player lists ${bun.full.max} files there. Delete one to make room, then press Save again. Nothing was written.</p>
+      ${bun.full.files.map((f) => `<div class="row" style="justify-content:space-between"><span class="mono">${esc(f)}</span>
+        <button type="button" class="btn small danger" data-bc-rmfile="${esc(f)}">Delete</button></div>`).join('')}
+    </div>` : '';
+  const steps = [];
+  if (!canSave) {
+    steps.push(files.length === 2
+      ? `Copy the theme to ${mono(files[0])} and the layout to ${mono(files[1])} (rename both to ${mono(bun.name + '.txt')}), then eject.`
+      : `Copy it to ${mono(files[0] || LAYOUT_DIR)}${files.length ? '' : ''}, then eject.`);
+  } else steps.push('Eject the player.');
+  if (ownT) {
+    steps.push(`${bun.look === 'retro' ? 'With <b>Settings › Display › Look</b> on Retro, open ' : 'Open '}<b>Settings › Display › Refresh themes</b>.`);
+    steps.push(`Then <b>Settings › Display › Theme</b> and pick “${esc(bun.name)}”.${!canSave && ownL ? ' And <b>Layout</b> for its layout.' : ''}`);
+  } else if (!canSave || !bun.useLayout) {
+    steps.push(`<b>Settings › Display › Theme</b>: ${esc(builtinName())}; <b>Layout</b>: “${esc(bun.name)}”.`);
+  }
+  return `<div class="panel-head"><h2>Finish</h2><p>Save “${esc(bun.name || '…')}” as ${files.length === 2 ? 'two files' : 'one file'}: ${files.map(mono).join(' and ')}.</p></div>
     <div class="issues" id="bc-lint">${issuesHtml(L)}</div>
+    ${full}
     ${canSave ? `<button type="button" class="btn primary block" id="bc-save">Save to player</button>
-      <label class="check-row"><input type="checkbox" id="bc-use" ${bun.useLayout ? 'checked' : ''}>
-        Switch the player to its layout${bun.layout === 'builtin' ? ' (Built-in)' : ''}</label>` : connect}
+      <label class="check-row"><input type="checkbox" id="bc-use" ${bun.useLayout ? 'checked' : ''}> Switch the player to ${switchTo}</label>` : connect}
     <div class="row">
-      <button type="button" class="btn ${canSave ? 'small' : ''}" id="bc-download">Download ${bun.layout === 'own' ? 'both files' : 'the file'}</button>
+      <button type="button" class="btn ${canSave ? 'small' : ''}" id="bc-download">Download ${files.length === 2 ? 'both files' : 'the file'}</button>
       ${canSave && onP ? `<button type="button" class="btn small danger" id="bc-delete">Delete “${esc(bun.from.slice(2))}” from the player</button>` : ''}
     </div>
     <div class="status" id="bc-status" role="status">${esc(bun.status)}</div>
     <div class="sub-card">
       <h3>Then, on the player</h3>
-      <ol class="howto">
-        <li>${canSave ? 'Eject the player.' : `Copy the theme to <span class="mono">${themeDirOf(bun.look)}</span>${bun.layout === 'own'
-          ? ` and the layout to <span class="mono">${LAYOUT_DIR}</span> (rename both to <span class="mono">${esc(bun.name)}.txt</span>)` : ''}, then eject.`}</li>
-        <li>${bun.look === 'retro' ? 'With <b>Settings › Display › Look</b> on Retro, open ' : 'Open '}<b>Settings › Display › Refresh themes</b>.</li>
-        <li>Then <b>Settings › Display › Theme</b> and pick “${esc(bun.name)}”.${canSave || bun.layout === 'builtin' ? '' : ' And <b>Layout</b> for its layout.'}</li>
-      </ol>
+      <ol class="howto">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
       <p class="hint">The player lists up to ${FOLDER_MAX[themeDirOf(bun.look)]} ${bun.look === 'retro' ? 'Retro ' : ''}theme files and
         ${FOLDER_MAX[LAYOUT_DIR]} layout files. The preview is a close sketch: the player draws in its own fonts.</p>
     </div>`;
@@ -279,12 +332,14 @@ async function startFrom(v, status) {
         useBuiltinLayout();
       }
       bun.name = name;
+      bun.theme = 'own';
     } catch (err) {
       return status(`Couldn’t read it: ${err.message}`);
     }
   }
   bun.from = v;
   bun.status = '';
+  bun.full = null;
   layEd.sel = -1;
   render();
 }
@@ -399,6 +454,32 @@ export function setupBundle() {
   }
   $('bc-use')?.addEventListener('change', (ev) => { bun.useLayout = ev.target.checked; saveDraft(); });
 
+  // the theme: own colours or a built-in
+  for (const r of ed.querySelectorAll('input[name="bc-theme"]')) {
+    r.addEventListener('change', () => { bun.theme = r.value; bun.full = null; render(); });
+  }
+  for (const b of ed.querySelectorAll('[data-bc-builtin]')) {
+    b.addEventListener('click', () => { bun.themeBuiltin = b.dataset.bcBuiltin; render(); });
+  }
+
+  // a full folder: delete one of its files to make room
+  for (const b of ed.querySelectorAll('[data-bc-rmfile]')) {
+    b.addEventListener('click', async () => {
+      const f = b.dataset.bcRmfile, dir = bun.full?.dir;
+      if (!dir || !confirm(`Delete ${dir}/${f} from the player? This can’t be undone.`)) return;
+      if (!(await needWrite())) return;
+      try {
+        await (await getDir(state.root, dir)).removeEntry(f);
+      } catch (err) {
+        return status(`Couldn’t delete it: ${err.message}`);
+      }
+      bun.full = null;
+      bun.scannedFor = null;
+      bun.status = `Deleted ${f}. Now press Save to player again.`;
+      render();
+    });
+  }
+
   // the player's files for this Look, once per player and Look
   if (canSave && (bun.scannedFor !== state.root || bun.scannedLook !== bun.look)) {
     bun.scannedFor = state.root;
@@ -414,18 +495,25 @@ export function setupBundle() {
   $('bc-download')?.addEventListener('click', () => {
     const L = lint();
     if (L.errors.some((e) => e.part === 'name')) return status(L.errors.find((e) => e.part === 'name').msg);
-    downloadText(bun.layout === 'own' ? names().theme : `${bun.name}.txt`, themeText());
-    if (bun.layout === 'own') setTimeout(() => downloadText(names().layout, layoutText()), 300);
-    status(bun.layout === 'own'
-      ? `Downloaded ${names().theme} and ${names().layout}. Rename both to “${bun.name}.txt”: the theme into ${themeDirOf(bun.look)}, the layout into ${LAYOUT_DIR}.`
-      : `Downloaded ${bun.name}.txt. Copy it to ${themeDirOf(bun.look)} on the player.`);
+    const t = themeText(), l = layoutText();
+    if (t && l) {
+      downloadText(names().theme, t);
+      setTimeout(() => downloadText(names().layout, l), 300);
+      status(`Downloaded ${names().theme} and ${names().layout}. Rename both to “${bun.name}.txt”: the theme into ${themeDirOf(bun.look)}, the layout into ${LAYOUT_DIR}.`);
+    } else if (t) {
+      downloadText(`${bun.name}.txt`, t);
+      status(`Downloaded ${bun.name}.txt. Copy it to ${themeDirOf(bun.look)} on the player.`);
+    } else if (l) {
+      downloadText(`${bun.name}.txt`, l);
+      status(`Downloaded ${bun.name}.txt. Copy it to ${LAYOUT_DIR} on the player.`);
+    } else status('Nothing to download: pick your own colours or your own layout.');
   });
   $('bc-save')?.addEventListener('click', async () => {
     const L = lint();
     if (L.errors.length) return status(`Fix this first: ${L.errors[0].msg}`);
     if (!(await needWrite())) return;
     try {
-      const dirs = [themeDirOf(bun.look), ...(bun.layout === 'own' ? [LAYOUT_DIR] : [])];
+      const dirs = [...(bun.theme === 'own' ? [themeDirOf(bun.look)] : []), ...(bun.layout === 'own' ? [LAYOUT_DIR] : [])];
       const onPlayer = {};
       for (const dir of dirs) {                           // (each folder's files; the text of the one of this name)
         const list = await listTxt(state.root, dir);
@@ -435,9 +523,11 @@ export function setupBundle() {
       }
       const plan = installPlan({ name: bun.name, look: bun.look, themeText: themeText(), layoutText: layoutText() }, onPlayer);
       if (plan.full.length) {
-        const f = plan.full[0];
-        return status(`${f.dir} is full: the player lists ${f.max} files there and it has ${f.files.length} (${f.files.join(', ')}). Delete one first; nothing was written.`);
+        bun.full = plan.full[0];
+        bun.status = '';
+        return render();
       }
+      bun.full = null;
       if (plan.replace.length && bun.from !== 'p:' + bun.name &&
           !confirm(`“${bun.name}” is already on the player (${plan.replace.join(' and ')}). Replace it?`)) return;
       for (const w of plan.writes) {
@@ -447,12 +537,15 @@ export function setupBundle() {
       }
       let picked = '';
       if (bun.useLayout) {
+        // its layout (by name; safe today), and a built-in theme (always in the player's list, so safe too;
+        // a theme file of its own waits for the firmware's rescan after USB, F2)
         const old = await readTextFile(state.root, CFG_FILE);
-        const r = cfgEdit(old, layoutKeyOf(bun.look), bun.layout === 'own' ? bun.name : null);
-        if (r.error) picked = ` (its layout isn’t selected: ${r.error})`;
+        let r = cfgEdit(old, layoutKeyOf(bun.look), bun.layout === 'own' ? bun.name : null);
+        if (!r.error && bun.theme === 'builtin') r = cfgEdit(r.text, themeKeyOf(bun.look), builtinName());
+        if (r.error) picked = ` (not switched on the player: ${r.error})`;
         else if (r.text !== (old ?? '')) {
           await writeFileData(await state.root.getFileHandle(CFG_FILE, { create: true }), r.text);
-          picked = bun.layout === 'own' ? ' Its layout is selected.' : ' The built-in layout is selected.';
+          picked = ` The player switches to ${bun.layout === 'own' ? 'its layout' : 'the built-in layout'}${bun.theme === 'builtin' ? ` and ${builtinName()}` : ''}.`;
         }
       }
       bun.from = 'p:' + bun.name;
