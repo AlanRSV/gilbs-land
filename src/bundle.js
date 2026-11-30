@@ -317,6 +317,25 @@ export function renderBundle() {
     </div>`;
 }
 
+/**
+ * The player went away under us: Chrome's handle to its folder is dead once the drive is ejected,
+ * unplugged or the player restarts (a firmware update does: the user's 8 GB test, 2026-11-30, "A
+ * requested file or directory could not be found"). Then: forget it and ask for it again. Returns true
+ * when that was the error (the caller stops there).
+ */
+function lostPlayer(err) {
+  if (err?.name !== 'NotFoundError' && err?.name !== 'NotReadableError') return false;
+  state.root = null;
+  state.fw = { id: null };
+  bun.onPlayer = null;
+  bun.scannedFor = null;
+  bun.status = 'The player isn’t connected any more (ejected, unplugged or restarted since you opened it). '
+    + 'Plug it in, press “Connect player” at the top and choose its drive again, then try again. Nothing was lost here.';
+  bun.tab = 'finish';
+  render();
+  return true;
+}
+
 // ---- events ----
 async function startFrom(v, status) {
   if (v.startsWith('s:')) {
@@ -339,7 +358,7 @@ async function startFrom(v, status) {
       bun.name = name;
       bun.theme = 'own';
     } catch (err) {
-      return status(`Couldn’t read it: ${err.message}`);
+      return lostPlayer(err) || status(`Couldn’t read it: ${err.message}`);
     }
   }
   bun.from = v;
@@ -476,7 +495,7 @@ export function setupBundle() {
       try {
         await (await getDir(state.root, dir)).removeEntry(f);
       } catch (err) {
-        return status(`Couldn’t delete it: ${err.message}`);
+        return lostPlayer(err) || status(`Couldn’t delete it: ${err.message}`);
       }
       bun.full = null;
       bun.scannedFor = null;
@@ -562,7 +581,7 @@ export function setupBundle() {
       bun.scannedFor = null;
       bun.status = `✓ Saved${plan.writes.length ? '' : ' (no change: the player has these files)'}.${picked} Now eject and follow the steps below.`;
     } catch (err) {
-      return status(`Couldn’t save it: ${err.message}`);
+      return lostPlayer(err) || status(`Couldn’t save it: ${err.message}`);
     }
     render();
   });
@@ -575,7 +594,7 @@ export function setupBundle() {
       await (await getDir(state.root, themeDirOf(bun.look))).removeEntry(t.file);
       if (l) await (await getDir(state.root, LAYOUT_DIR)).removeEntry(l.file);
     } catch (err) {
-      return status(`Couldn’t delete it: ${err.message}`);
+      return lostPlayer(err) || status(`Couldn’t delete it: ${err.message}`);
     }
     bun.from = '';
     bun.scannedFor = null;
