@@ -17,14 +17,13 @@ const ECHO_LIBRARY = 'https://musicorganizer-production.up.railway.app/';
 function playerBox() {
   if (state.root) {
     const gilb = state.fw.id === 'rechord';
-    return `<div class="player-box">
-        <span>${gilb ? '<span style="color:var(--ok)">●</span>' : '<span style="color:var(--warn,#c80)">●</span>'}
-          <b>${esc(state.root.name)}</b> ${gilb ? '' : '<span class="faint">(no GILB found: not saving here)</span>'}</span>
-        <button class="btn small" data-action="pick">Change</button>
-        <button class="btn small" data-action="close">Close</button>
+    return `<div class="player-pill" title="${gilb ? 'GILB player connected' : 'No GILB found in this folder: nothing is saved here'}">
+        <span class="dot ${gilb ? '' : 'off'}"></span><b>${esc(state.root.name || 'Player')}</b>${gilb ? '' : '<span class="faint">no GILB</span>'}
+        <button class="btn ghost small" data-action="pick">Change</button>
+        <button class="btn ghost small" data-action="close" aria-label="Disconnect">✕</button>
       </div>`;
   }
-  if (canOpenFolders) return '<button class="btn small primary" data-action="pick">Open the player</button>';
+  if (canOpenFolders) return '<button class="btn small primary" data-action="pick">Connect player</button>';
   return '';
 }
 
@@ -40,19 +39,21 @@ function notice() {
 
 function render() {
   app.innerHTML = `
-    <div class="connect">
-      <header class="topbar">
-        <div class="brand"><span class="logo">${LOGO}</span>GILB’s Land</div>
-        ${playerBox()}
-      </header>
-      <main class="main" style="max-width:1100px;margin:0 auto;width:100%">
-        ${notice()}
-        ${renderBundle()}
-        <p class="faint" style="font-size:13px;margin:0">Themes and layouts for <b>GILB</b>, the firmware for the SNOWSKY Echo Mini.
-          Files are made here, in your browser; nothing is uploaded. Covers, tags and playlists:
-          <a href="${ECHO_LIBRARY}" target="_blank" rel="noopener">Echo Library</a>.</p>
-      </main>
-    </div>`;
+    <header class="topbar"><div class="topbar-in">
+      <div class="brand"><span class="logo">${LOGO}</span>GILB’s Land</div>
+      <nav class="nav" aria-label="Sections">
+        <span aria-current="page">Create</span>
+        <span class="soon" title="Coming soon">Gallery<small>soon</small></span>
+      </nav>
+      <span class="spacer"></span>
+      ${playerBox()}
+    </div></header>
+    <main class="page">
+      ${notice()}
+      ${renderBundle()}
+      <p class="foot">Themes and layouts for <b>GILB</b>, the firmware for the SNOWSKY Echo Mini. Made in your browser; nothing is
+        uploaded. Covers, tags and playlists: <a href="${ECHO_LIBRARY}" target="_blank" rel="noopener">Echo Library</a>.</p>
+    </main>`;
   setupBundle();
 }
 setRender(render);
