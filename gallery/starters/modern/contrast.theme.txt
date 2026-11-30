@@ -1,0 +1,26 @@
+# Contrast: GILB's built-in Modern theme (firmware/theme/themes_builtin.c)
+background=#000000
+surface=#000000
+header_bg=#000000
+divider=#FFFFFF
+scroll=#FFFFFF
+text=#FFFFFF
+text_dim=#E6E6E6
+text_off=#8C8C8C
+value=#FFD500
+accent=#FFD500
+on_accent=#000000
+sel_bg=#FFD500
+sel_text=#000000
+bar_track=#5A5A5A
+bar_fill=#FFD500
+badge_bg=#FFFFFF
+badge_text=#000000
+hires=#FFD500
+keybar_bg=#000000
+key_text=#FFFFFF
+key_hold=#C8C8C8
+key_press=#FFD500
+danger=#FF5050
+success=#50FF80
+warn=#FFB000

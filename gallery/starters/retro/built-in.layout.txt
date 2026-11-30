@@ -1,0 +1,87 @@
+[np]
+box 3 22 314 145 color=panel
+text 8 37 160 field=queue font=px
+cover 8 42 84 tint=1 noart=solid color=text
+text 102 58 210 field=title font=px alt=t17
+text 102 80 210 field=artist font=px alt=t17
+text 102 102 210 field=album font=px alt=t17
+text 102 124 210 field=year font=px alt=t17
+bar 8 139 304 10 kind=progress style=outline color=bar_fill track=text
+text 8 167 62 field=elapsed font=px
+text 232 167 80 field=remaining font=px align=r
+text 72 164 158 field=kbps font=s8 align=c
+[list]
+row 21
+select 0 0 312 21 color=sel_bg
+mark 6 5 numx=0 numw=24 numy=16 numfont=px icons=0 color=text on=text
+value 8 16 298 font=px color=text gap=10 max=140
+label 8 16 298 font=px after=6
+chev 299 16 style=text take=14 font=px color=text
+scroll 313 style=outline
+[header]
+part battery
+part percent font=px alt=s8 y=15 gap=3
+part clock font=s8 y=13 gap=8
+part volume font=b13 y=14 gap=8 color=text
+part output gap=13
+part lock gap=15 color=warn
+part play font=b13 y=14 gap=8
+title font=px alt=m13 y=15 np=volume
+[question]
+text 8 38 304 field=line1 font=px alt=m13 wide=alt color=text
+text 8 57 304 field=line2 font=px alt=b13 wide=alt color=text
+box 8 61 304 2 color=text
+[slider]
+text 8 38 304 field=label font=px alt=b13
+box 8 42 304 2 color=text
+text 0 78 320 field=value font=px align=c
+bar 8 88 304 20 kind=level style=steps color=text
+text 8 150 304 field=restore font=px alt=b13
+[info]
+row 18
+text 10 36 118 field=label font=px alt=b13
+text 130 36 182 field=value font=px alt=b13 color=tone
+[lyrics]
+text 8 38 304 field=song font=px alt=b13
+box 8 42 304 2 color=text
+box 3 67 314 23 field=lyric at=0 stretch=1 color=sel_bg
+text 8 84 304 field=nolyrics font=px alt=b13 align=c
+text 8 61 304 field=lyric at=-1 font=px alt=b13
+text 8 84 304 field=lyric at=0 font=px alt=b13 wrap=2 pitch=23 grow=23 color=sel_text
+text 8 107 304 field=lyric at=1 font=px alt=b13 flow=1
+text 8 130 304 field=lyric at=2 font=px alt=b13 flow=1
+[next]
+text 8 38 200 text="Up next" font=px alt=b13
+text 212 38 100 field=mode font=px alt=b13 align=r
+box 8 42 304 2 color=text
+text 8 84 304 field=endqueue font=px alt=b13 align=c
+text 0 61 22 field=upnum at=0 font=px alt=b13 align=r
+text 30 61 282 field=upnext at=0 font=px alt=b13
+text 0 84 22 field=upnum at=1 font=px alt=b13 align=r
+text 30 84 282 field=upnext at=1 font=px alt=b13
+text 0 107 22 field=upnum at=2 font=px alt=b13 align=r
+text 30 107 282 field=upnext at=2 font=px alt=b13
+text 0 130 22 field=upnum at=3 font=px alt=b13 align=r
+text 30 130 282 field=upnext at=3 font=px alt=b13
+[spectrum]
+bar 17 28 288 106 kind=spectrum style=steps color=text off=text_off back=panel
+[eq]
+text 8 38 304 field=band font=px align=c
+box 8 42 304 2 color=text
+box 8 97 304 1 color=text
+bar 20 59 290 76 kind=eq style=steps font=s8 labels=152 color=text track=text_off
+[rename]
+text 16 44 288 text="Name" font=px alt=b13 color=text
+frame 12 52 296 30 color=text
+text 20 74 280 field=entry font=px alt=t17
+box 146 96 28 34 color=sel_bg
+text 18 120 28 field=letter at=-4 font=px alt=m13 align=c color=text
+text 50 120 28 field=letter at=-3 font=px alt=m13 align=c color=text
+text 82 120 28 field=letter at=-2 font=px alt=m13 align=c color=text
+text 114 120 28 field=letter at=-1 font=px alt=m13 align=c color=text
+text 146 120 28 field=letter at=0 font=px alt=t17 align=c color=sel_text
+text 178 120 28 field=letter at=1 font=px alt=m13 align=c color=text
+text 210 120 28 field=letter at=2 font=px alt=m13 align=c color=text
+text 242 120 28 field=letter at=3 font=px alt=m13 align=c color=text
+text 274 120 28 field=letter at=4 font=px alt=m13 align=c color=text
+text 0 150 320 field=hint font=s8 align=c color=text

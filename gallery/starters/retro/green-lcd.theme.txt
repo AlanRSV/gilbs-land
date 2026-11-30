@@ -1,0 +1,4 @@
+# Green LCD: GILB's built-in Retro theme (firmware/theme/themes_builtin.c)
+glass=#9BBC0F
+ink=#0F380F
+highlight=#0F380F

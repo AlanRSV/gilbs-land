@@ -1,0 +1,26 @@
+# Pink: GILB's built-in Modern theme (firmware/theme/themes_builtin.c)
+background=#1E1218
+surface=#2A1A23
+header_bg=#1E1218
+divider=#3A2630
+scroll=#6E5560
+text=#F8E8EF
+text_dim=#B8949F
+text_off=#6E5560
+value=#FF9CC8
+accent=#FF6FAE
+on_accent=#FFFFFF
+sel_bg=#C2427E
+sel_text=#FFFFFF
+bar_track=#3A2630
+bar_fill=#FF6FAE
+badge_bg=#3A2630
+badge_text=#F8E8EF
+hires=#FFC56B
+keybar_bg=#26171F
+key_text=#F0D8E3
+key_hold=#A0808C
+key_press=#C2427E
+danger=#FF5A5A
+success=#5ED69A
+warn=#FFB347

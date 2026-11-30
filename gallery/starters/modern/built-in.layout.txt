@@ -1,0 +1,87 @@
+[np]
+cover 6 24 112 noart=hue pause=1
+text 126 48 186 field=title font=t17 wrap=2 up=6 grow=12
+text 126 70 186 field=artist font=b13 flow=1
+text 126 88 186 field=album font=b13 color=text_dim flow=1
+badge 126 108 field=codec style=fill hires=1
+badge -1 108 field=format style=outline hires=1
+text 126 130 186 field=facts font=s8 color=text_dim
+bar 8 142 304 4 kind=progress style=line
+text 8 163 62 field=elapsed font=b13
+text 232 163 80 field=remaining font=b13 align=r color=text_dim
+text 72 161 156 field=next font=s8 align=c color=text_dim
+[list]
+row 21
+select 0 0 316 21 color=sel_bg
+mark 6 5 numx=2 numw=18 numy=15 numfont=s8
+value 24 15 286 font=b13 color=value gap=8
+label 24 15 286 font=b13 bold=m13
+chev 304 5 take=10
+scroll 316
+[header]
+part battery
+part percent font=s8 y=13 gap=3
+part clock font=s8 y=13 gap=8
+part volume font=b13 y=14 gap=8 color=text
+part output gap=13
+part lock gap=15 color=warn
+part play font=b13 y=14 gap=8
+title font=m13 y=14
+[question]
+icon 10 28
+text 28 38 272 field=line1 font=m13 color=tone
+text 28 56 272 field=line2 font=b13 color=text_dim
+box 0 63 320 1 color=divider
+[slider]
+text 16 44 288 field=label font=b13 color=text_dim
+text 0 84 320 field=value font=d28 align=c
+bar 16 100 288 8 kind=level ticks=1
+text 16 124 40 field=min font=s8 color=text_dim
+text 200 124 104 field=max font=s8 align=r color=text_dim
+text 16 150 288 field=note font=b13 color=text_dim
+[info]
+row 18
+text 10 36 118 field=label font=b13 color=text_dim
+text 130 36 182 field=value font=b13 color=tone
+[lyrics]
+text 8 36 304 field=song font=b13 align=c color=text_dim
+box 40 44 240 1 color=divider
+text 8 92 304 field=nolyrics font=b13 align=c color=text_dim
+text 8 64 304 field=lyric at=-1 font=b13 align=c color=text_dim
+text 10 96 300 field=lyric at=0 font=t17 align=c wrap=2 up=8 pitch=20
+text 8 128 304 field=lyric at=1 font=b13 align=c color=text_dim
+[next]
+text 8 44 172 field=title font=t17 wrap=2 pitch=20 grow=20
+text 8 66 172 field=artist font=b13 flow=1
+text 8 84 172 field=album font=b13 color=text_dim flow=1
+text 8 130 172 field=audio font=s8 color=text_dim
+box 188 26 1 106 color=divider
+text 196 34 116 text="UP NEXT" font=s8 color=accent
+text 196 34 116 field=mode font=s8 align=r caps=1 color=text_dim
+text 196 58 116 field=endqueue font=b13 color=text_dim
+text 196 54 116 field=upnext at=0 font=b13
+text 196 70 116 field=upnext at=1 font=b13 color=text_dim
+text 196 86 116 field=upnext at=2 font=b13 color=text_dim
+text 196 102 116 field=upnext at=3 font=b13 color=text_dim
+text 196 118 116 field=upnext at=4 font=b13 color=text_dim
+text 196 134 116 field=upnext at=5 font=b13 color=text_dim
+[spectrum]
+bar 17 28 288 106 kind=spectrum color=accent
+[eq]
+text 16 44 288 field=band font=b13 align=c
+bar 20 56 290 81 kind=eq font=s8 labels=152
+[rename]
+text 16 44 288 text="Name" font=b13 color=text_dim
+frame 12 52 296 30 color=divider
+text 20 74 280 field=entry font=t17
+box 146 96 28 34 color=sel_bg
+text 18 120 28 field=letter at=-4 font=m13 align=c color=text_dim
+text 50 120 28 field=letter at=-3 font=m13 align=c color=text_dim
+text 82 120 28 field=letter at=-2 font=m13 align=c color=text_dim
+text 114 120 28 field=letter at=-1 font=m13 align=c color=text_dim
+text 146 120 28 field=letter at=0 font=t17 align=c color=sel_text
+text 178 120 28 field=letter at=1 font=m13 align=c color=text_dim
+text 210 120 28 field=letter at=2 font=m13 align=c color=text_dim
+text 242 120 28 field=letter at=3 font=m13 align=c color=text_dim
+text 274 120 28 field=letter at=4 font=m13 align=c color=text_dim
+text 0 150 320 field=hint font=s8 align=c color=text_dim

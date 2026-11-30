@@ -1,0 +1,26 @@
+# Night: GILB's built-in Modern theme (firmware/theme/themes_builtin.c)
+background=#08080C
+surface=#16161E
+header_bg=#08080C
+divider=#1C1C26
+scroll=#3C3C46
+text=#AAAAB2
+text_dim=#62626E
+text_off=#3C3C46
+value=#4F8CC0
+accent=#2474B4
+on_accent=#D8D8E0
+sel_bg=#1D4E78
+sel_text=#D8D8E0
+bar_track=#1C1C26
+bar_fill=#2474B4
+badge_bg=#1C1C26
+badge_text=#9A9AA4
+hires=#A07A30
+keybar_bg=#0E0E14
+key_text=#8A8A94
+key_hold=#62626E
+key_press=#1D4E78
+danger=#B45656
+success=#46966A
+warn=#A87A2C

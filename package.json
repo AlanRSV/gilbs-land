@@ -1,0 +1,21 @@
+{
+  "name": "gilbs-land",
+  "version": "0.1.0",
+  "description": "GILB's Land: make, share and install themes and layouts for GILB firmware on the SNOWSKY Echo Mini",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server/server.js",
+    "test": "node --test test/*.test.js",
+    "builtins": "node scripts/export-builtins.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "vite": "^8.3.8"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

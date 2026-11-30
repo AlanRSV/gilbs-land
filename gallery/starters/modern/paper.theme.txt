@@ -1,0 +1,26 @@
+# Paper: GILB's built-in Modern theme (firmware/theme/themes_builtin.c)
+background=#F6F0E4
+surface=#FFFCF4
+header_bg=#EDE5D4
+divider=#D3C8B4
+scroll=#B3A994
+text=#302A20
+text_dim=#7A7060
+text_off=#B3A994
+value=#9E5A14
+accent=#9E5A14
+on_accent=#FFFFFF
+sel_bg=#9E5A14
+sel_text=#FFFFFF
+bar_track=#DCD2BF
+bar_fill=#9E5A14
+badge_bg=#E3D9C5
+badge_text=#302A20
+hires=#9A6A00
+keybar_bg=#EDE5D4
+key_text=#302A20
+key_hold=#8A806E
+key_press=#D9B98F
+danger=#B02A2A
+success=#2E7C46
+warn=#A86200

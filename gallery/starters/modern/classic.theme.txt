@@ -1,0 +1,26 @@
+# Classic: GILB's built-in Modern theme (firmware/theme/themes_builtin.c)
+background=#121218
+surface=#1E2029
+header_bg=#121218
+divider=#2E313C
+scroll=#5C606A
+text=#ECEEF2
+text_dim=#9296A0
+text_off=#5C606A
+value=#6FB5FF
+accent=#409CFF
+on_accent=#FFFFFF
+sel_bg=#2A66BE
+sel_text=#FFFFFF
+bar_track=#2E313C
+bar_fill=#409CFF
+badge_bg=#2E313C
+badge_text=#E2E4EA
+hires=#E8B04B
+keybar_bg=#1A1C24
+key_text=#D4D7DE
+key_hold=#7C808A
+key_press=#2D6FB8
+danger=#FF5252
+success=#52D678
+warn=#FFB020

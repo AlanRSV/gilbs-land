@@ -1,0 +1,227 @@
+[
+  {
+    "id": "modern-classic",
+    "name": "Classic",
+    "look": "modern",
+    "starter": true,
+    "theme": {
+      "builtin": "Classic",
+      "file": "modern/classic.theme.txt"
+    },
+    "layout": {
+      "builtin": true,
+      "file": "modern/built-in.layout.txt"
+    },
+    "about": "GILB's built-in Modern theme Classic, with the Modern look's built-in layout.",
+    "author": {
+      "name": "GILB"
+    },
+    "license": "CC0-1.0",
+    "version": 1,
+    "minFirmware": "v2026.11.25",
+    "tags": [
+      "built-in"
+    ],
+    "status": "live"
+  },
+  {
+    "id": "modern-paper",
+    "name": "Paper",
+    "look": "modern",
+    "starter": true,
+    "theme": {
+      "builtin": "Paper",
+      "file": "modern/paper.theme.txt"
+    },
+    "layout": {
+      "builtin": true,
+      "file": "modern/built-in.layout.txt"
+    },
+    "about": "GILB's built-in Modern theme Paper, with the Modern look's built-in layout.",
+    "author": {
+      "name": "GILB"
+    },
+    "license": "CC0-1.0",
+    "version": 1,
+    "minFirmware": "v2026.11.25",
+    "tags": [
+      "built-in"
+    ],
+    "status": "live"
+  },
+  {
+    "id": "modern-night",
+    "name": "Night",
+    "look": "modern",
+    "starter": true,
+    "theme": {
+      "builtin": "Night",
+      "file": "modern/night.theme.txt"
+    },
+    "layout": {
+      "builtin": true,
+      "file": "modern/built-in.layout.txt"
+    },
+    "about": "GILB's built-in Modern theme Night, with the Modern look's built-in layout.",
+    "author": {
+      "name": "GILB"
+    },
+    "license": "CC0-1.0",
+    "version": 1,
+    "minFirmware": "v2026.11.25",
+    "tags": [
+      "built-in"
+    ],
+    "status": "live"
+  },
+  {
+    "id": "modern-contrast",
+    "name": "Contrast",
+    "look": "modern",
+    "starter": true,
+    "theme": {
+      "builtin": "Contrast",
+      "file": "modern/contrast.theme.txt"
+    },
+    "layout": {
+      "builtin": true,
+      "file": "modern/built-in.layout.txt"
+    },
+    "about": "GILB's built-in Modern theme Contrast, with the Modern look's built-in layout.",
+    "author": {
+      "name": "GILB"
+    },
+    "license": "CC0-1.0",
+    "version": 1,
+    "minFirmware": "v2026.11.25",
+    "tags": [
+      "built-in"
+    ],
+    "status": "live"
+  },
+  {
+    "id": "modern-pink",
+    "name": "Pink",
+    "look": "modern",
+    "starter": true,
+    "theme": {
+      "builtin": "Pink",
+      "file": "modern/pink.theme.txt"
+    },
+    "layout": {
+      "builtin": true,
+      "file": "modern/built-in.layout.txt"
+    },
+    "about": "GILB's built-in Modern theme Pink, with the Modern look's built-in layout.",
+    "author": {
+      "name": "GILB"
+    },
+    "license": "CC0-1.0",
+    "version": 1,
+    "minFirmware": "v2026.11.25",
+    "tags": [
+      "built-in"
+    ],
+    "status": "live"
+  },
+  {
+    "id": "retro-lcd",
+    "name": "LCD",
+    "look": "retro",
+    "starter": true,
+    "theme": {
+      "builtin": "LCD",
+      "file": "retro/lcd.theme.txt"
+    },
+    "layout": {
+      "builtin": true,
+      "file": "retro/built-in.layout.txt"
+    },
+    "about": "GILB's built-in Retro theme LCD, with the Retro look's built-in layout.",
+    "author": {
+      "name": "GILB"
+    },
+    "license": "CC0-1.0",
+    "version": 1,
+    "minFirmware": "v2026.11.25",
+    "tags": [
+      "built-in"
+    ],
+    "status": "live"
+  },
+  {
+    "id": "retro-amber",
+    "name": "Amber",
+    "look": "retro",
+    "starter": true,
+    "theme": {
+      "builtin": "Amber",
+      "file": "retro/amber.theme.txt"
+    },
+    "layout": {
+      "builtin": true,
+      "file": "retro/built-in.layout.txt"
+    },
+    "about": "GILB's built-in Retro theme Amber, with the Retro look's built-in layout.",
+    "author": {
+      "name": "GILB"
+    },
+    "license": "CC0-1.0",
+    "version": 1,
+    "minFirmware": "v2026.11.25",
+    "tags": [
+      "built-in"
+    ],
+    "status": "live"
+  },
+  {
+    "id": "retro-green-lcd",
+    "name": "Green LCD",
+    "look": "retro",
+    "starter": true,
+    "theme": {
+      "builtin": "Green LCD",
+      "file": "retro/green-lcd.theme.txt"
+    },
+    "layout": {
+      "builtin": true,
+      "file": "retro/built-in.layout.txt"
+    },
+    "about": "GILB's built-in Retro theme Green LCD, with the Retro look's built-in layout.",
+    "author": {
+      "name": "GILB"
+    },
+    "license": "CC0-1.0",
+    "version": 1,
+    "minFirmware": "v2026.11.25",
+    "tags": [
+      "built-in"
+    ],
+    "status": "live"
+  },
+  {
+    "id": "retro-mono",
+    "name": "Mono",
+    "look": "retro",
+    "starter": true,
+    "theme": {
+      "builtin": "Mono",
+      "file": "retro/mono.theme.txt"
+    },
+    "layout": {
+      "builtin": true,
+      "file": "retro/built-in.layout.txt"
+    },
+    "about": "GILB's built-in Retro theme Mono, with the Retro look's built-in layout.",
+    "author": {
+      "name": "GILB"
+    },
+    "license": "CC0-1.0",
+    "version": 1,
+    "minFirmware": "v2026.11.25",
+    "tags": [
+      "built-in"
+    ],
+    "status": "live"
+  }
+]

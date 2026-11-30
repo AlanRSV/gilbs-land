@@ -1,0 +1,4 @@
+# Mono: GILB's built-in Retro theme (firmware/theme/themes_builtin.c)
+glass=#C8C8C0
+ink=#101010
+highlight=#101010

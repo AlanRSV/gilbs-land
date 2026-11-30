@@ -1,0 +1,4 @@
+# Amber: GILB's built-in Retro theme (firmware/theme/themes_builtin.c)
+glass=#F0A93A
+ink=#3B1D05
+highlight=#3B1D05
