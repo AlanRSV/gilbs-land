@@ -1,7 +1,15 @@
 // installPlan and cfgEdit (docs/PLAN.md 11): what a bundle writes, and the GILB.CFG edit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { installPlan, cfgEdit, FOLDER_MAX, layoutKeyOf } from '../src/gallery.js';
+import { installPlan, cfgEdit, FOLDER_MAX, layoutKeyOf, cfgSelectsThemes } from '../src/gallery.js';
+
+test('cfgSelectsThemes: only firmware that lists themes again after USB (F2) gets theme= for a new file', () => {
+  assert.equal(cfgSelectsThemes('# GILB settings 2: key=value\r\nlook=modern\r\n'), true);
+  assert.equal(cfgSelectsThemes('# GILB settings 12: key=value\n'), true);
+  assert.equal(cfgSelectsThemes('# GILB settings: key=value\nlook=modern\n'), false, 'before F2');
+  assert.equal(cfgSelectsThemes('look=modern\n'), false);
+  assert.equal(cfgSelectsThemes(null), false, 'no GILB.CFG yet');
+});
 
 const T = 'GILB/THEMES', R = 'GILB/THEMES/RETRO', L = 'GILB/LAYOUTS';
 const files = (n, dir) => Array.from({ length: n }, (_, i) => ({ name: `F${i}`, file: `F${i}.txt`, text: 'x' }));

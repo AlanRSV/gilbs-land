@@ -62,5 +62,13 @@ export function cfgEdit(text, key, value) {
   return { text: result, error: '' };
 }
 
+/**
+ * Does the player's firmware read its theme lists again after a USB session (F2, GILB 2026-11-30)? Its
+ * GILB.CFG then starts "# GILB settings 2". Only then may a save set theme= to a theme file copied in that
+ * same session (older firmware drops a theme= it can't find: docs/PLAN.md 8.1). Built-in themes are
+ * always safe.
+ */
+export const cfgSelectsThemes = (text) => /^# GILB settings ([2-9]|\d{2,})\b/.test(String(text ?? ''));
+
 /** The download names of a bundle's two files (the same name in two folders, so the downloads say which). */
 export const downloadNames = (name) => ({ theme: `${name} (theme).txt`, layout: `${name} (layout).txt` });

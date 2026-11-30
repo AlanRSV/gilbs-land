@@ -10,9 +10,14 @@ sessions.
 - Phase 3 built 2026-11-30 (`src/bundle.js`, `src/gallery.js`): the bundle editor replaces the three
   separate ones. Tested in Chrome against a stand-in folder (the browser's private storage): both files
   written, `layout=` set and removed in GILB.CFG with the rest kept, open from the player, delete. Not
-  yet on a real player. Not done from 5.5: a bundle whose theme is a built-in (layout makers; the
-  editor always writes a theme file), and the full-folder list with Delete buttons (it says which
-  folder and lists its files instead).
+  yet on a real player. Its two gaps were closed the same day: a bundle with a built-in theme (layout
+  makers), and the full-folder list with Delete buttons. The page was redesigned as a monotone studio.
+- Firmware (GILB, 2026-11-30, in no release yet): F1 (theme names of 24 bytes or more skipped), F2 (theme
+  lists read again after a USB session; GILB.CFG starts "# GILB settings 2"), rule A (a theme brings its
+  same-named layout: bundles stay together) and bundles listed in Settings › Display › Look.
+- Phase 6 built 2026-11-30: on firmware with F2 (`cfgSelectsThemes`), Save to player also sets `theme=` /
+  `retro_theme=`, so the player switches to the bundle by itself after eject. Older firmware: the layout
+  is selected and the steps say how to pick the theme.
 
 **The name:** the site is **GILB's Land**. GitHub repo names can't hold an apostrophe or a space, so
 the repo is **AlanRSV/gilbs-land**, with "GILB's Land" as the site title.

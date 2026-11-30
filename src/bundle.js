@@ -15,7 +15,7 @@ import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, draw
 import { themeEd, layEd, layoutParts, layoutProps, layoutUnder, wireLayout, isOther, layFile, pictureBlock, setupPicture,
   SIMPLE, pick4 } from './editor.js';
 import { lintBundle } from './gallerylint.js';
-import { installPlan, cfgEdit, CFG_FILE, themeDirOf, layoutKeyOf, themeKeyOf, downloadNames, FOLDER_MAX } from './gallery.js';
+import { installPlan, cfgEdit, CFG_FILE, themeDirOf, layoutKeyOf, themeKeyOf, downloadNames, FOLDER_MAX, cfgSelectsThemes } from './gallery.js';
 
 const DRAFT_KEY = 'gilbs-land.draft';
 const lookName = (look) => (look === 'retro' ? 'Retro' : 'Modern');
@@ -36,6 +36,7 @@ export const bun = {
   onPlayer: null,                // { themes: [{ name, file }], layouts: [...] } for the bundle's Look
   scannedFor: null,
   scannedLook: null,
+  f2: false,                     // the open player's firmware lists themes again after USB (GILB.CFG "# GILB settings 2")
   status: '',
 };
 
@@ -229,7 +230,9 @@ function stepFinish(L) {
   const connect = !canSave && canOpenFolders ? `<div class="connect-box">
       <span>Connect your Echo Mini by USB (Disk mode) to save straight to it.</span>
       <button type="button" class="btn primary" data-action="pick">Open the player</button></div>` : '';
-  const switchTo = [ownL ? 'its layout' : 'the built-in layout', ...(ownT ? [] : [`the ${builtinName()} theme`])].join(' and ');
+  const selTheme = ownT ? bun.f2 : true;          // (its own theme: only firmware with F2 finds it right after USB)
+  const switchTo = [ownL ? 'its layout' : 'the built-in layout',
+    ...(ownT ? (bun.f2 ? ['its theme'] : []) : [`the ${builtinName()} theme`])].join(' and ');
   const full = bun.full ? `<div class="sub-card" id="bc-full">
       <b>${mono(bun.full.dir)} is full</b>
       <p class="hint">The player lists ${bun.full.max} files there. Delete one to make room, then press Save again. Nothing was written.</p>
@@ -242,7 +245,9 @@ function stepFinish(L) {
       ? `Copy the theme to ${mono(files[0])} and the layout to ${mono(files[1])} (rename both to ${mono(bun.name + '.txt')}), then eject.`
       : `Copy it to ${mono(files[0] || LAYOUT_DIR)}${files.length ? '' : ''}, then eject.`);
   } else steps.push('Eject the player.');
-  if (ownT) {
+  if (canSave && bun.useLayout && selTheme) {
+    steps.push(`It switches to “${esc(bun.name)}” by itself${bun.look === 'retro' ? ' (with <b>Settings › Display › Look</b> on Retro)' : ''}. It’s also in <b>Settings › Display › Look</b>.`);
+  } else if (ownT) {
     steps.push(`${bun.look === 'retro' ? 'With <b>Settings › Display › Look</b> on Retro, open ' : 'Open '}<b>Settings › Display › Refresh themes</b>.`);
     steps.push(`Then <b>Settings › Display › Theme</b> and pick “${esc(bun.name)}”.${!canSave && ownL ? ' And <b>Layout</b> for its layout.' : ''}`);
   } else if (!canSave || !bun.useLayout) {
@@ -486,6 +491,7 @@ export function setupBundle() {
     bun.scannedLook = bun.look;
     (async () => {
       bun.onPlayer = { themes: await listTxt(state.root, themeDirOf(bun.look)), layouts: await listTxt(state.root, LAYOUT_DIR) };
+      bun.f2 = cfgSelectsThemes(await readTextFile(state.root, CFG_FILE));   // (the firmware: theme= safe for a new file?)
       if (document.getElementById('bc-ed')) render();
     })();
   }
@@ -537,15 +543,19 @@ export function setupBundle() {
       }
       let picked = '';
       if (bun.useLayout) {
-        // its layout (by name; safe today), and a built-in theme (always in the player's list, so safe too;
-        // a theme file of its own waits for the firmware's rescan after USB, F2)
+        // its layout (by name; safe today), and its theme: a built-in (always in the player's list) or, on
+        // firmware with F2 (GILB.CFG "# GILB settings 2"), its own file, listed again right after the session
+        // (phase 6, docs/PLAN.md 8.2). Older firmware: the steps below say how to pick it.
         const old = await readTextFile(state.root, CFG_FILE);
+        const f2 = cfgSelectsThemes(old);
         let r = cfgEdit(old, layoutKeyOf(bun.look), bun.layout === 'own' ? bun.name : null);
         if (!r.error && bun.theme === 'builtin') r = cfgEdit(r.text, themeKeyOf(bun.look), builtinName());
+        else if (!r.error && f2) r = cfgEdit(r.text, themeKeyOf(bun.look), bun.name);
         if (r.error) picked = ` (not switched on the player: ${r.error})`;
         else if (r.text !== (old ?? '')) {
           await writeFileData(await state.root.getFileHandle(CFG_FILE, { create: true }), r.text);
-          picked = ` The player switches to ${bun.layout === 'own' ? 'its layout' : 'the built-in layout'}${bun.theme === 'builtin' ? ` and ${builtinName()}` : ''}.`;
+          picked = ` The player switches to ${bun.layout === 'own' ? 'its layout' : 'the built-in layout'}${bun.theme === 'builtin'
+            ? ` and ${builtinName()}` : f2 ? ' and its theme' : ''}.`;
         }
       }
       bun.from = 'p:' + bun.name;
