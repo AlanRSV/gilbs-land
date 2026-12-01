@@ -497,10 +497,24 @@ async function startFrom(v, status) {
 
 // ---- the numbered spots: which colour paints what, found by watching the preview being drawn ----
 const spotsOn = () => showNums && bun.tab === 'colours' && bun.theme === 'own' && bun.screen !== 'check';
-/** fn() drawing on cv, with every fillRect / strokeRect / fillText noted: [{ x, y, w, h, col }] in the screen's 320 x 170. */
-function watchDraw(cv, fn) {
-  const g = cv.getContext('2d', { willReadFrequently: true }), ops = [];
-  const note = (x, y, w, h, col) => { if (typeof col === 'string' && w > 0 && h > 0) ops.push({ x, y, w, h, col: col.toLowerCase() }); };
+/**
+ * paint(colors) drawing on cv, with every fillRect / strokeRect / fillText noted as [{ x, y, w, h, key }] in the
+ * screen's 320 x 170. key: the colour setting it was drawn in, as the drawing code read it (colors is watched:
+ * the last setting read with that value, so two settings of the same value aren't confused); a colour not
+ * from the theme (the hi-res badge's black text, the sample cover) has none and gets no spot.
+ */
+function watchDraw(cv, colors, paint) {
+  const g = cv.getContext('2d', { willReadFrequently: true }), ops = [], lastRead = new Map();
+  const watched = new Proxy(colors, { get(t, k) {
+    const v = t[k];
+    if (typeof v === 'string' && typeof k === 'string' && k in t) lastRead.set(v.toLowerCase(), k);
+    return v;
+  } });
+  const note = (x, y, w, h, col) => {
+    if (typeof col !== 'string' || !(w > 0 && h > 0)) return;
+    const key = lastRead.get(col.toLowerCase());
+    if (key) ops.push({ x, y, w, h, key });
+  };
   g.fillRect = function (x, y, w, h) { note(x, y, w, h, this.fillStyle); return CanvasRenderingContext2D.prototype.fillRect.call(this, x, y, w, h); };
   g.strokeRect = function (x, y, w, h) { note(x, y, w, h, this.strokeStyle); return CanvasRenderingContext2D.prototype.strokeRect.call(this, x, y, w, h); };
   g.fillText = function (t, x, y, mw) {
@@ -509,27 +523,27 @@ function watchDraw(cv, fn) {
     note(x0, y - px * 0.8, w, px, this.fillStyle);
     return CanvasRenderingContext2D.prototype.fillText.call(this, t, x, y, mw);
   };
-  try { fn(); } finally { delete g.fillRect; delete g.strokeRect; delete g.fillText; }
+  try { paint(watched); } finally { delete g.fillRect; delete g.strokeRect; delete g.fillText; }
   return ops;
 }
-/** The spots: one per colour of the theme that's on this screen, at the biggest thing it paints (small things placed first). */
+/** The spots: one per colour setting on this screen, at the biggest thing it paints (small things placed first). */
 function placeSpots(ops) {
   const box = document.getElementById('bc-spots');
   if (!box) return;
-  const col = shownColors(), byHex = new Map();
-  const keys = bun.look === 'retro' ? RETRO_KEYS.map((k) => k.key) : TOKENS.map((t) => t.key);
-  const valueOf = (k) => (bun.look === 'retro' ? shown(themeEd.retro.c[k]) : col[k]).toLowerCase();
-  for (const k of keys) { const h = valueOf(k); if (!byHex.has(h)) byHex.set(h, []); byHex.get(h).push(k); }
-  const best = new Map();                                 // hex -> its biggest op
+  // Retro: the player works the 25 out from three, so a setting counts as the one of the three it came out as
+  const retro = bun.look === 'retro', col = shownColors();
+  const editKey = (k) => (retro ? RETRO_KEYS.map((r) => r.key).find((r) => shown(themeEd.retro.c[r]).toLowerCase() === col[k]?.toLowerCase()) : k);
+  const best = new Map();                                 // setting -> its biggest op
   for (const o of ops) {
-    if (!byHex.has(o.col) || o.x > 320 || o.y > 170) continue;
-    const a = o.w * o.h, b = best.get(o.col);
-    if (!b || a > b.w * b.h) best.set(o.col, o);
+    const k = editKey(o.key);
+    if (!k || o.x > 320 || o.y > 170) continue;
+    const b = best.get(k);
+    if (!b || o.w * o.h > b.w * b.h) best.set(k, o);
   }
   const placed = [];
-  const free = (x, y) => placed.every((p) => Math.hypot(p.x - x, p.y - y) >= 15);
+  const free = (x, y) => placed.every((q) => Math.hypot(q.x - x, q.y - y) >= 15);
   const html = [];
-  for (const [hex, o] of [...best].sort((a, b) => a[1].w * a[1].h - b[1].w * b[1].h)) {
+  for (const [k, o] of [...best].sort((x, y) => x[1].w * x[1].h - y[1].w * y[1].h)) {
     const r = { x: Math.max(0, o.x), y: Math.max(0, o.y), w: Math.min(o.w, 320 - Math.max(0, o.x)), h: Math.min(o.h, 170 - Math.max(0, o.y)) };
     const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     const tries = [[r.x + r.w + 7, cy], [cx, cy], [r.x + 7, r.y + 7], [r.x + r.w - 7, r.y + r.h - 7], [r.x - 7, cy], [cx, r.y - 7], [cx, r.y + r.h + 7],
@@ -537,9 +551,9 @@ function placeSpots(ops) {
     const at = tries.map(([x, y]) => [Math.min(313, Math.max(7, x)), Math.min(163, Math.max(7, y))]).find(([x, y]) => free(x, y));
     if (!at) continue;
     placed.push({ x: at[0], y: at[1] });
-    const ks = byHex.get(hex), label = ks.map((k) => (bun.look === 'retro' ? RETRO_KEYS : TOKENS).find((t) => t.key === k).label).join(', ');
-    html.push(`<button type="button" class="spot" data-bc-spot="${ks[0]}" style="left:${(at[0] / 320) * 100}%;top:${(at[1] / 170) * 100}%"
-      title="${esc(label)}" aria-label="${esc(label)}">${numOf(ks[0])}</button>`);
+    const label = (retro ? RETRO_KEYS : TOKENS).find((t) => t.key === k).label;
+    html.push(`<button type="button" class="spot" data-bc-spot="${k}" style="left:${(at[0] / 320) * 100}%;top:${(at[1] / 170) * 100}%"
+      title="${esc(label)}" aria-label="${esc(label)}">${numOf(k)}</button>`);
   }
   box.innerHTML = html.join('');
 }
@@ -578,12 +592,12 @@ export function setupBundle() {
       return;
     }
     const L = layEd, col = shownColors(), sel = bun.layout === 'own' ? L.sel : -1;
-    const paint = () => {
-      if (L.screen === 'np') drawLayout(cv, L.els, col, sel, undefined, L.header);
-      else if (isOther(L.screen)) drawScreen(cv, L.screen, L[L.screen], L.header, L.list, col, sel);
-      else drawList(cv, L.list, L.header, col, L.screen === 'list' ? sel : -1);
+    const paint = (c) => {
+      if (L.screen === 'np') drawLayout(cv, L.els, c, sel, undefined, L.header);
+      else if (isOther(L.screen)) drawScreen(cv, L.screen, L[L.screen], L.header, L.list, c, sel);
+      else drawList(cv, L.list, L.header, c, L.screen === 'list' ? sel : -1);
     };
-    if (spotsOn()) placeSpots(watchDraw(cv, paint)); else paint();
+    if (spotsOn()) placeSpots(watchDraw(cv, col, paint)); else paint(col);
   };
   const lintNow = () => {                                 // (the badge, the issues and the readability, without a render)
     const L = lint();
