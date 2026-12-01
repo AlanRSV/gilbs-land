@@ -62,13 +62,21 @@ export function cfgEdit(text, key, value) {
   return { text: result, error: '' };
 }
 
+export const LOOK_DIR = 'GILB';
+export const LOOK_FILE = 'LOOK.TXT';
 /**
- * Does the player's firmware read its theme lists again after a USB session (F2, GILB 2026-11-30)? Its
- * GILB.CFG then starts "# GILB settings 2". Only then may a save set theme= to a theme file copied in that
- * same session (older firmware drops a theme= it can't find: docs/PLAN.md 8.1). Built-in themes are
- * always safe.
+ * GILB/LOOK.TXT: what the player switches to after the USB session (GILB 2026-12-01 and later: it applies
+ * the file once the session ends, then deletes it; older firmware leaves it). A web page may not write
+ * GILB.CFG: Chrome's File System Access refuses that name (the user's test, 2026-11-30: "Name is not
+ * allowed"), and hides it from listings too. bundle: { name, look, theme: own name or a built-in's,
+ * layout: own name, or null for the Look's built-in (an empty layout= is Built-in on the player) }.
  */
-export const cfgSelectsThemes = (text) => /^# GILB settings ([2-9]|\d{2,})\b/.test(String(text ?? ''));
+export function lookFileText({ look, theme, layout }) {
+  const r = look === 'retro';
+  return ["# GILB's Land: switch to this bundle (the player applies this file, then deletes it)",
+    `look=${r ? 'retro' : 'modern'}`, `${r ? 'retro_theme' : 'theme'}=${theme}`, `${r ? 'retro_layout' : 'layout'}=${layout ?? ''}`]
+    .join('\r\n') + '\r\n';
+}
 
 /** The download names of a bundle's two files (the same name in two folders, so the downloads say which). */
 export const downloadNames = (name) => ({ theme: `${name} (theme).txt`, layout: `${name} (layout).txt` });

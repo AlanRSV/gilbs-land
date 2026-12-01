@@ -1,14 +1,15 @@
 // installPlan and cfgEdit (docs/PLAN.md 11): what a bundle writes, and the GILB.CFG edit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { installPlan, cfgEdit, FOLDER_MAX, layoutKeyOf, cfgSelectsThemes } from '../src/gallery.js';
+import { installPlan, cfgEdit, FOLDER_MAX, layoutKeyOf, lookFileText } from '../src/gallery.js';
 
-test('cfgSelectsThemes: only firmware that lists themes again after USB (F2) gets theme= for a new file', () => {
-  assert.equal(cfgSelectsThemes('# GILB settings 2: key=value\r\nlook=modern\r\n'), true);
-  assert.equal(cfgSelectsThemes('# GILB settings 12: key=value\n'), true);
-  assert.equal(cfgSelectsThemes('# GILB settings: key=value\nlook=modern\n'), false, 'before F2');
-  assert.equal(cfgSelectsThemes('look=modern\n'), false);
-  assert.equal(cfgSelectsThemes(null), false, 'no GILB.CFG yet');
+test('lookFileText: the player’s GILB/LOOK.TXT (the Look, its theme, its layout or Built-in)', () => {
+  const lines = (t) => t.split('\r\n').slice(1).join('|');
+  assert.equal(lines(lookFileText({ look: 'modern', theme: 'Pinkie Pie', layout: 'Pinkie Pie' })),
+    'look=modern|theme=Pinkie Pie|layout=Pinkie Pie|');
+  assert.equal(lines(lookFileText({ look: 'retro', theme: 'Glow', layout: null })),
+    'look=retro|retro_theme=Glow|retro_layout=|', 'Built-in: an empty layout');
+  assert.match(lookFileText({ look: 'modern', theme: 'Night', layout: 'Big' }), /^# .*\r\n/);
 });
 
 const T = 'GILB/THEMES', R = 'GILB/THEMES/RETRO', L = 'GILB/LAYOUTS';
