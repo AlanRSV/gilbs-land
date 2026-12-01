@@ -15,9 +15,13 @@ sessions.
 - Firmware (GILB, 2026-11-30, in no release yet): F1 (theme names of 24 bytes or more skipped), F2 (theme
   lists read again after a USB session; GILB.CFG starts "# GILB settings 2"), rule A (a theme brings its
   same-named layout: bundles stay together) and bundles listed in Settings › Display › Look.
-- Phase 6 built 2026-11-30: on firmware with F2 (`cfgSelectsThemes`), Save to player also sets `theme=` /
-  `retro_theme=`, so the player switches to the bundle by itself after eject. Older firmware: the layout
-  is selected and the steps say how to pick the theme.
+- Phase 6 built 2026-11-30, changed 2026-12-01: Chrome refuses the name GILB.CFG (it can neither be read
+  nor written by a web page, "Name is not allowed"), so Save to player writes `GILB/LOOK.TXT` (look=, the
+  theme, the layout) and GILB from 2026-12-01 applies it after the USB session and deletes it.
+  **Tested on the user's 8 GB player 2026-12-01: it works** (the bundle saved, the player switched to it).
+- Phase 2 done 2026-12-01: Echo Library's theme and layout editors, modules, tests and its copy of this
+  plan removed; its Themes page and start button link here; the GILB download site links here too.
+- Next: phase 4 (the gallery), phase 5 (uploads), phase 7 (How to share), phase 5b (optional).
 
 **The name:** the site is **GILB's Land**. GitHub repo names can't hold an apostrophe or a space, so
 the repo is **AlanRSV/gilbs-land**, with "GILB's Land" as the site title.
