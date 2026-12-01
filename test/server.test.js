@@ -3,6 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,6 +38,12 @@ before(async () => {
     if (u.pathname === '/users/@me/guilds/GUILD/member') return !USERS[who] ? j(401, {}) : USERS[who].roles ? j(200, { roles: USERS[who].roles }) : j(404, {});
     if (u.pathname.startsWith('/webhooks/') && req.method === 'POST') return u.search.includes('wait=true') ? j(200, { id: `m${++msgN}` }) : j(204, {});
     if (u.pathname.startsWith('/webhooks/') && req.method === 'DELETE') { res.writeHead(204); return res.end(); }
+    if (req.headers.authorization === 'Bot BOT') {                     // (phase 5b: the bot)
+      const mm = u.pathname.match(/^\/guilds\/GUILD\/members\/(\d+)$/);
+      if (mm) { const x = Object.values(USERS).find((v) => v.id === mm[1]); return x?.roles ? j(200, { roles: x.roles }) : j(404, {}); }
+      if (u.pathname === '/channels/QCH/messages' && req.method === 'POST') return j(200, { id: `q${++msgN}` });
+      if (u.pathname.startsWith('/channels/QCH/messages/') && req.method === 'PATCH') return j(200, {});
+    }
     j(404, {});
   });
   const fb = `http://127.0.0.1:${fake.address().port}`;
@@ -208,4 +215,82 @@ test('the rate limit: a 6th upload in an hour is refused', async () => {
   }
   s.close();
   assert.deepEqual(codes, [201, 201, 201, 201, 201, 429]);
+});
+
+test('phase 5b: the bot checks membership (no user token kept), posts buttons; only the admin’s signed clicks decide', async () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pubHex = publicKey.export({ format: 'der', type: 'spki' }).subarray(12).toString('hex');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gilbs-bot-'));
+  const s = await listen(createApp({ ...cfg, dataDir: dir, botToken: 'BOT', publicKey: pubHex, queueChannel: 'QCH' }));
+  const b2 = `http://127.0.0.1:${s.address().port}`;
+  const signInHere = async (who) => {
+    const r1 = await fetch(`${b2}/auth/discord`, { redirect: 'manual' });
+    assert.equal(new URL(r1.headers.get('location')).searchParams.get('scope'), 'identify', 'only identify with the bot');
+    const state = new URL(r1.headers.get('location')).searchParams.get('state');
+    const r2 = await fetch(`${b2}/auth/discord/callback?code=${who}&state=${state}`, { redirect: 'manual', headers: { cookie: r1.headers.get('set-cookie').split(';')[0] } });
+    return r2.headers.getSetCookie().find((x) => x.startsWith('gl_sid=')).split(';')[0];
+  };
+  const call = (c, p, method = 'GET', body) => fetch(`${b2}${p}`, { method, headers: { cookie: c, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined });
+  const click = async (payload, sign = true) => {
+    const raw = JSON.stringify(payload), ts = String(Math.floor(Date.now() / 1000));
+    const sig = crypto.sign(null, Buffer.from(ts + raw), privateKey).toString('hex');
+    return fetch(`${b2}/discord/interactions`, { method: 'POST', body: raw,
+      headers: { 'Content-Type': 'application/json', 'X-Signature-Ed25519': sign ? sig : '0'.repeat(128), 'X-Signature-Timestamp': ts } });
+  };
+  try {
+    const m = await signInHere('member');
+    for (const f of fs.readdirSync(path.join(dir, 'sessions'))) {
+      assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'sessions', f), 'utf8')).access, undefined, 'no user token stored');
+    }
+    assert.equal((await (await call(m, '/api/me')).json()).member, true);
+    const o = await signInHere('outsider');
+    assert.equal((await (await call(o, '/api/me')).json()).member, false);
+
+    const before = calls.length;
+    const one = await (await call(m, '/api/uploads', 'POST', bundle('Bot One'))).json();
+    const two = await (await call(m, '/api/uploads', 'POST', bundle('Bot Two'))).json();
+    const posts = calls.slice(before).filter((x) => x.path === '/channels/QCH/messages');
+    assert.equal(posts.length, 2);
+    assert.match(posts[0].body, /approve:/);
+    assert.match(posts[0].body, /reject:/);
+    assert.equal(calls.slice(before).filter((x) => x.path === '/webhooks/queue').length, 0, 'the bot, not the webhook');
+
+    assert.equal((await click({ type: 1 }, false)).status, 401, 'an unsigned call refused');
+    assert.deepEqual(await (await click({ type: 1 })).json(), { type: 1 }, 'PING');
+
+    const admin = { user: { id: USERS.admin.id } }, nya = { user: { id: USERS.member.id } };
+    const msg = { id: 'q1', content: 'New upload waiting: **Bot One**' };
+    const denied = await (await click({ type: 3, member: nya, data: { custom_id: `approve:${one.id}` }, message: msg })).json();
+    assert.equal(denied.type, 4);
+    assert.equal(denied.data.flags, 64);
+    assert.equal((await (await call(m, '/api/my')).json()).find((b) => b.id === one.id).status, 'pending', 'not by anyone else');
+
+    const ok = await (await click({ type: 3, member: admin, data: { custom_id: `approve:${one.id}` }, message: msg })).json();
+    assert.equal(ok.type, 7);
+    assert.deepEqual(ok.data.components, []);
+    assert.match(ok.data.content, /Approved/);
+    assert.deepEqual((await (await fetch(`${b2}/api/bundles`)).json()).map((b) => b.name), ['Bot One']);
+    const again = await (await click({ type: 3, member: admin, data: { custom_id: `approve:${one.id}` }, message: msg })).json();
+    assert.equal(again.type, 4, 'a second click: already decided');
+
+    const modal = await (await click({ type: 3, member: admin, data: { custom_id: `reject:${two.id}` }, message: { id: 'q2', content: 'x' } })).json();
+    assert.equal(modal.type, 9);
+    assert.equal(modal.data.custom_id, `reject:${two.id}`);
+    const rej = await (await click({ type: 5, member: admin, message: { id: 'q2', content: 'x' },
+      data: { custom_id: `reject:${two.id}`, components: [{ type: 1, components: [{ type: 4, custom_id: 'reason', value: 'Too dark.' }] }] } })).json();
+    assert.equal(rej.type, 7);
+    const mine = await (await call(m, '/api/my')).json();
+    assert.equal(mine.find((b) => b.id === two.id).status, 'rejected');
+    assert.equal(mine.find((b) => b.id === two.id).reason, 'Too dark.');
+
+    // decided on the admin page: the notice loses its buttons
+    const three = await (await call(m, '/api/uploads', 'POST', bundle('Bot Three'))).json();
+    const a = await signInHere('admin');
+    const n = calls.length;
+    assert.equal((await fetch(`${b2}/admin/approve/${three.id}`, { method: 'POST', headers: { cookie: a, 'Content-Type': 'application/json' }, body: '{}' })).status, 200);
+    const edit = calls.slice(n).find((x) => x.method === 'PATCH' && x.path.startsWith('/channels/QCH/messages/'));
+    assert.ok(edit, 'the notice edited');
+    assert.deepEqual(JSON.parse(edit.body).components, []);
+  } finally { s.close(); }
 });

@@ -24,8 +24,8 @@ approved uploads): filters, search, a detail view of every screen, Add to player
 Finish step (2 at a time; the "Theme maker" role has no cap). Each upload waits for approval on `/admin`;
 an approved one shows in the Gallery and is posted to #theme-gallery. **My uploads** lists yours.
 
-**How to share** (`#how-to-share`) is the guide for theme makers. Possible next (see [docs/PLAN.md](docs/PLAN.md)):
-Approve and Reject buttons in Discord.
+**How to share** (`#how-to-share`) is the guide for theme makers. With the bot set up, uploads can also be
+approved or rejected from #gallery-queue's buttons (see [docs/PLAN.md](docs/PLAN.md)).
 
 ## Server settings (Railway variables)
 
@@ -36,6 +36,7 @@ Approve and Reject buttons in Discord.
 | `ADMIN_ID` | the Discord user who may open `/admin` |
 | `DISCORD_WEBHOOK_URL`, `DISCORD_QUEUE_WEBHOOK_URL` | #theme-gallery (approved), #gallery-queue (waiting, reports) |
 | `SESSION_SECRET` | signs the sign-in cookie |
+| `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`, `DISCORD_QUEUE_CHANNEL_ID` | optional: the app's bot posts the queue with Approve / Reject buttons (Interactions Endpoint URL: `<site>/discord/interactions`), and checks membership itself, so no user token is kept |
 | `BASE_URL` | optional, default the Railway address |
 | `DATA_DIR` | optional, default `/data` (the Railway volume) |
 

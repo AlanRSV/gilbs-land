@@ -36,7 +36,13 @@ sessions.
 - Phase 7 built 2026-12-01 (`src/howto.js`, `#how-to-share`, in the top bar and the Share box): the steps,
   what gets approved, the licence, the rules for hand-made files, what the site keeps. The Gallery says
   when the uploads didn't load, when a linked bundle isn't there, and links the page when there are none.
-- Next: phase 5b (optional).
+- Phase 5b built 2026-12-01 (`server/app.js` `interaction`, `moderate`; `server/discord.js` bot calls,
+  `verifyInteraction`): with DISCORD_BOT_TOKEN, DISCORD_PUBLIC_KEY and DISCORD_QUEUE_CHANNEL_ID the bot posts
+  the queue with Approve / Reject… (a report: Take down…), a reason modal, only ADMIN_ID's clicks count
+  (others get a private "only the admin"), a decision on `/admin` edits the notice; membership through the
+  bot, sign-in asks only for identify and keeps no user token. Without those variables, phase 5 as before.
+  Tested with signed fake interactions (`test/server.test.js`); not yet with real Discord.
+- Every phase is built.
 
 **The name:** the site is **GILB's Land**. GitHub repo names can't hold an apostrophe or a space, so
 the repo is **AlanRSV/gilbs-land**, with "GILB's Land" as the site title.

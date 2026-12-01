@@ -6,6 +6,7 @@
 //   GET  /api/me, /api/my                               who is signed in, may they upload; their bundles
 //   POST /api/uploads; PUT /api/uploads/:id; DELETE /api/uploads/:id; POST /api/report/:id
 //   GET  /admin, /admin/preview/:id, /admin/export; POST /admin/approve|reject|remove/:id   (ADMIN_ID only)
+//   POST /discord/interactions                          the queue's buttons (phase 5b; signed by Discord)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -34,6 +35,7 @@ export function configFromEnv(env = process.env) {
     clientId: env.DISCORD_CLIENT_ID || '', clientSecret: env.DISCORD_CLIENT_SECRET || '',
     guildId: env.DISCORD_GUILD_ID || '', makerRole: env.THEME_MAKER_ROLE_ID || '', adminId: env.ADMIN_ID || '',
     webhook: env.DISCORD_WEBHOOK_URL || '', queueWebhook: env.DISCORD_QUEUE_WEBHOOK_URL || '',
+    botToken: env.DISCORD_BOT_TOKEN || '', publicKey: env.DISCORD_PUBLIC_KEY || '', queueChannel: env.DISCORD_QUEUE_CHANNEL_ID || '',
     sessionSecret: env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
     api: env.DISCORD_API || 'https://discord.com/api/v10', authorizeUrl: env.DISCORD_AUTHORIZE || 'https://discord.com/oauth2/authorize',
     cap: n(env.UPLOAD_CAP, 2), minAgeDays: n(env.MIN_ACCOUNT_DAYS, 7),
@@ -70,7 +72,7 @@ export function createApp(cfg) {
   const redirect = (res, to, extra = {}) => { res.writeHead(302, { Location: to, ...SECURITY, ...extra }); res.end(); };
   const notFound = (res) => send(res, 404, 'Not found');
 
-  async function body(req, max = 160 * 1024) {
+  async function rawBody(req, max) {
     const chunks = [];
     let n = 0;
     for await (const c of req) {
@@ -78,7 +80,11 @@ export function createApp(cfg) {
       if (n > max) throw Object.assign(new Error('too large'), { code: 413 });
       chunks.push(c);
     }
-    try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw Object.assign(new Error('not JSON'), { code: 400 }); }
+    return Buffer.concat(chunks);
+  }
+  async function body(req, max = 160 * 1024) {
+    const raw = await rawBody(req, max);
+    try { return JSON.parse(raw.toString('utf8') || '{}'); } catch { throw Object.assign(new Error('not JSON'), { code: 400 }); }
   }
   const sameOrigin = (req) => {
     const o = req.headers.origin;
@@ -94,6 +100,11 @@ export function createApp(cfg) {
   }
   /** The signed-in user's membership, asked now (a removed role or a member who left is seen at once). */
   async function checkMember(s) {
+    if (cfg.botToken) {                                     // (phase 5b: the bot asks; no user token needed)
+      const bm = await discord.botMember(cfg, s.user.id);
+      return { member: bm.member, maker: bm.member && !!cfg.makerRole && bm.roles.includes(cfg.makerRole) };
+    }
+    if (!s.access) return { member: false, maker: false, expired: true };
     let m = await discord.membership(cfg, s.access);
     if (m.expired && s.refresh) {
       const t = await discord.refresh(cfg, s.refresh);
@@ -149,9 +160,31 @@ export function createApp(cfg) {
   }
 
   // ---- the posts ----
-  async function notifyQueue(text, png) {
-    try { await discord.post(cfg.queueWebhook, { content: text, allowed_mentions: { parse: [] } }, png); }
-    catch (err) { store.log({ what: 'queue webhook failed', error: err.message }); }
+  const withBot = () => !!(cfg.botToken && cfg.queueChannel);
+  const button = (label, id, style) => ({ type: 2, style, label, custom_id: id });
+  /** The private notice: from the bot with buttons (phase 5b), else the queue webhook. Its message id is kept
+   *  (b.queueMsg) so a decision on the admin page can close it. acts: 'decide' (Approve, Reject) or 'remove'. */
+  async function notifyQueue(text, png, b, acts) {
+    try {
+      if (withBot() && b) {
+        const row = acts === 'remove' ? [button('Take down…', `remove:${b.id}`, 4)]
+          : [button('Approve', `approve:${b.id}`, 3), button('Reject…', `reject:${b.id}`, 4)];
+        const id = await discord.botPost(cfg, cfg.queueChannel, { content: text, allowed_mentions: { parse: [] },
+          components: [{ type: 1, components: row }] }, png);
+        if (acts !== 'remove') { b.queueMsg = id; store.save(b); }
+      } else await discord.post(cfg.queueWebhook, { content: text, allowed_mentions: { parse: [] } }, png);
+    } catch (err) { store.log({ what: 'queue post failed', error: err.message }); }
+  }
+  const outcome = (act, reason, by) => (act === 'approve' ? `✅ Approved by <@${by}>.`
+    : act === 'reject' ? `❌ Not approved by <@${by}>: ${reason || 'Not approved.'}` : `🗑️ Taken down by <@${by}>: ${reason || 'Taken down.'}`);
+  /** A notice decided elsewhere (the admin page, a delete, a newer version): its buttons go, the outcome is added. */
+  async function closeNotice(b, text) {
+    if (!withBot() || !b.queueMsg) return;
+    const id = b.queueMsg;
+    b.queueMsg = null;
+    store.save(b);
+    try { await discord.botEdit(cfg, cfg.queueChannel, id, { content: text, components: [], allowed_mentions: { parse: [] } }); }
+    catch (err) { store.log({ what: 'queue edit failed', error: err.message }); }
   }
   const waiting = () => [...store.bundles.values()].filter((b) => b.status === 'pending' || b.next).length;
   async function announce(b, updated) {
@@ -165,6 +198,71 @@ export function createApp(cfg) {
         ...(png ? { image: { url: 'attachment://preview.png' } } : {}) }],
     }, png, true);
     return msg?.id || null;
+  }
+
+  // ---- decisions (the admin page and the Discord buttons) ----
+  /** approve / reject / remove one bundle; throws { code: 409 } when there's nothing to do. */
+  async function moderate(b, act, reason, by) {
+    const now = new Date().toISOString();
+    if (act === 'approve') {
+      let updated = false;
+      if (b.status === 'live' && b.next) {
+        Object.assign(b, { theme: b.next.theme, layout: b.next.layout, about: b.next.about, tags: b.next.tags, look: b.next.look });
+        b.version += 1;
+        b.next = null;
+        store.movePreview(b.id);
+        updated = true;
+      } else if (b.status === 'pending') {
+        b.status = 'live';
+      } else throw Object.assign(new Error('Nothing to approve: it was decided already.'), { code: 409 });
+      b.reason = '';
+      b.updated = now;
+      try {
+        if (updated && b.messageId) await discord.deleteMessage(cfg.webhook, b.messageId);
+        b.messageId = await announce(b, updated);
+      } catch (err) { store.log({ what: 'public webhook failed', error: err.message }); }
+      store.save(b);
+    } else if (act === 'reject') {
+      if (b.status === 'live' && b.next) b.next = null;   // (a new version refused: the live one stays)
+      else if (b.status === 'pending') b.status = 'rejected';
+      else throw Object.assign(new Error('Nothing to reject: it was decided already.'), { code: 409 });
+      b.reason = reason || 'Not approved.';
+      b.updated = now;
+      store.save(b);
+    } else {
+      if (b.status !== 'live') throw Object.assign(new Error('Only a live bundle can be taken down.'), { code: 409 });
+      if (b.messageId) await discord.deleteMessage(cfg.webhook, b.messageId).catch(() => {});
+      Object.assign(b, { status: 'removed', reason: reason || 'Taken down.', messageId: null, next: null, updated: now });
+      store.save(b);
+    }
+    store.log({ what: act, id: b.id, reason, by });
+  }
+
+  // ---- the Discord buttons (phase 5b) ----
+  async function interaction(req, res) {
+    const raw = await rawBody(req, 64 * 1024);
+    if (!discord.verifyInteraction(cfg.publicKey, req.headers['x-signature-ed25519'], req.headers['x-signature-timestamp'], raw)) {
+      return send(res, 401, 'Bad signature');
+    }
+    let i;
+    try { i = JSON.parse(raw.toString('utf8')); } catch { return send(res, 400, 'Bad request'); }
+    if (i.type === 1) return json(res, 200, { type: 1 });                                // (Discord's PING)
+    const say = (content) => json(res, 200, { type: 4, data: { content, flags: 64 } });   // (only the clicker sees it)
+    const by = String(i.member?.user?.id || i.user?.id || '');
+    if (!cfg.adminId || by !== cfg.adminId) return say('Only the gallery’s admin can decide on uploads.');
+    const [act, id] = String(i.data?.custom_id || '').split(':');
+    const b = id && store.bundles.get(id);
+    if (!['approve', 'reject', 'remove'].includes(act) || !b) return say('That bundle is gone.');
+    if (i.type === 3 && act !== 'approve') {                                           // a reason first: the modal
+      return json(res, 200, { type: 9, data: { custom_id: `${act}:${b.id}`, title: `${act === 'reject' ? 'Reject' : 'Take down'} ${b.name}`.slice(0, 45),
+        components: [{ type: 1, components: [{ type: 4, custom_id: 'reason', style: 2, label: 'Why? (the maker sees this)', max_length: 300, required: false }] }] } });
+    }
+    if (i.type !== 3 && i.type !== 5) return say('Not something this button does.');
+    const reason = i.type === 5 ? String(i.data.components?.[0]?.components?.[0]?.value || '').slice(0, 300) : '';
+    try { await moderate(b, act, reason, by); } catch (err) { return say(err.message); }
+    if (act !== 'remove' && b.queueMsg === i.message?.id) { b.queueMsg = null; store.save(b); }
+    return json(res, 200, { type: 7, data: { content: `${i.message?.content || `**${b.name}**`}\n${outcome(act, reason, by)}`,
+      components: [], allowed_mentions: { parse: [] } } });
   }
 
   // ---- the admin page ----
@@ -239,6 +337,10 @@ document.addEventListener('click', async (e) => {
     let mt;
 
     if (p === '/healthz') return send(res, 200, 'ok');
+    if (p === '/discord/interactions' && m === 'POST') {
+      if (!cfg.publicKey) return notFound(res);
+      return interaction(req, res);
+    }
 
     // public
     if (p === '/api/bundles' && m === 'GET') {
@@ -267,7 +369,7 @@ document.addEventListener('click', async (e) => {
         const t = await discord.exchangeCode(cfg, url.searchParams.get('code'));
         const user = await discord.me(cfg, t.access);
         const sid = crypto.randomBytes(18).toString('base64url');
-        store.saveSession(sid, { user, access: t.access, refresh: t.refresh, expires: t.expires });
+        store.saveSession(sid, cfg.botToken ? { user } : { user, access: t.access, refresh: t.refresh, expires: t.expires });
         store.log({ what: 'sign-in', user: user.id });
         return redirect(res, `/#${back || 'create'}`, { 'Set-Cookie': [cookie('gl_sid', sign(sid), 30 * 86400), cookie('gl_state', '', 0)] });
       } catch (err) {
@@ -319,7 +421,7 @@ document.addEventListener('click', async (e) => {
       store.save(b);
       if (u.png) store.putPreview(id, u.png);
       store.log({ what: 'upload', id, user: s.user.id, name: b.name });
-      await notifyQueue(`New upload waiting: **${b.name}** by <@${s.user.id}> (${waiting()} waiting). ${cfg.baseUrl}/admin`, u.png);
+      await notifyQueue(`New upload waiting: **${b.name}** by <@${s.user.id}> (${waiting()} waiting). ${cfg.baseUrl}/admin`, u.png, b, 'decide');
       return json(res, 201, mine(b));
     }
     if ((mt = p.match(/^\/api\/uploads\/([a-z0-9]+)$/)) && (m === 'PUT' || m === 'DELETE')) {
@@ -329,6 +431,7 @@ document.addEventListener('click', async (e) => {
       if (!b || b.status === 'deleted' || (b.author.discordId !== s.user.id && !(admin && m === 'DELETE'))) return fail(res, 404, 'No such bundle.');
       if (m === 'DELETE') {
         if (b.messageId) await discord.deleteMessage(cfg.webhook, b.messageId).catch(() => {});
+        if (b.queueMsg) await closeNotice(b, `**${b.name}**: deleted.`);
         b.status = b.author.discordId === s.user.id ? 'deleted' : 'removed';
         b.next = null;
         b.messageId = null;
@@ -355,7 +458,8 @@ document.addEventListener('click', async (e) => {
       }
       store.save(b);
       store.log({ what: 'new version', id: b.id, user: s.user.id });
-      await notifyQueue(`New version waiting: **${b.name}** by <@${s.user.id}> (${waiting()} waiting). ${cfg.baseUrl}/admin`, u.png);
+      if (b.queueMsg) await closeNotice(b, `**${b.name}**: replaced by a newer version (below).`);
+      await notifyQueue(`New version waiting: **${b.name}** by <@${s.user.id}> (${waiting()} waiting). ${cfg.baseUrl}/admin`, u.png, b, 'decide');
       return json(res, 200, mine(b));
     }
     if ((mt = p.match(/^\/api\/report\/([a-z0-9]+)$/)) && m === 'POST') {
@@ -363,7 +467,7 @@ document.addEventListener('click', async (e) => {
       if (!b || b.status !== 'live') return fail(res, 404, 'No such bundle.');
       let why = '';
       try { why = String((await body(req, 4096)).why || '').slice(0, 300); } catch { /* none */ }
-      await notifyQueue(`Report on **${b.name}** (${cfg.baseUrl}/#gallery/${b.id})${why ? `: ${why}` : ''}`, null);
+      await notifyQueue(`Report on **${b.name}** (${cfg.baseUrl}/#gallery/${b.id})${why ? `: ${why}` : ''}`, null, b, 'remove');
       store.log({ what: 'report', id: b.id });
       return json(res, 200, { ok: true });
     }
@@ -382,39 +486,8 @@ document.addEventListener('click', async (e) => {
         if (!b) return fail(res, 404, 'No such bundle.');
         let reason = '';
         try { reason = String((await body(req, 4096)).reason || '').slice(0, 300); } catch { /* none */ }
-        const act = mt[1], now = new Date().toISOString();
-        if (act === 'approve') {
-          let updated = false;
-          if (b.status === 'live' && b.next) {
-            Object.assign(b, { theme: b.next.theme, layout: b.next.layout, about: b.next.about, tags: b.next.tags, look: b.next.look });
-            b.version += 1;
-            b.next = null;
-            store.movePreview(b.id);
-            updated = true;
-          } else if (b.status === 'pending') {
-            b.status = 'live';
-          } else return fail(res, 409, 'Nothing to approve.');
-          b.reason = '';
-          b.updated = now;
-          try {
-            if (updated && b.messageId) await discord.deleteMessage(cfg.webhook, b.messageId);
-            b.messageId = await announce(b, updated);
-          } catch (err) { store.log({ what: 'public webhook failed', error: err.message }); }
-          store.save(b);
-        } else if (act === 'reject') {
-          if (b.status === 'live' && b.next) b.next = null;   // (a new version refused: the live one stays)
-          else if (b.status === 'pending') b.status = 'rejected';
-          else return fail(res, 409, 'Nothing to reject.');
-          b.reason = reason || 'Not approved.';
-          b.updated = now;
-          store.save(b);
-        } else {
-          if (b.status !== 'live') return fail(res, 409, 'Only a live bundle can be taken down.');
-          if (b.messageId) await discord.deleteMessage(cfg.webhook, b.messageId).catch(() => {});
-          Object.assign(b, { status: 'removed', reason: reason || 'Taken down.', messageId: null, next: null, updated: now });
-          store.save(b);
-        }
-        store.log({ what: act, id: b.id, reason });
+        try { await moderate(b, mt[1], reason, s.user.id); } catch (err) { return fail(res, err.code || 500, err.message); }
+        await closeNotice(b, `**${b.name}**: ${outcome(mt[1], reason, s.user.id)}`);
         return json(res, 200, { ok: true, status: b.status });
       }
       return notFound(res);

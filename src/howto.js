@@ -70,8 +70,8 @@ export function renderHowto() {
         <h2>What the site keeps</h2>
         <ul>
           <li>Making, saving to your player and downloading all happen in your browser; nothing is sent anywhere.</li>
-          <li>Signing in with Discord keeps your Discord ID, your name and a sign-in token for 30 days (or until you sign out), only
-            to check that you’re in GILB Testers and whether you have the Theme maker role.</li>
+          <li>Signing in with Discord keeps your Discord ID and your name for 30 days (or until you sign out), to check that
+            you’re in GILB Testers and whether you have the Theme maker role.</li>
           <li>An upload keeps its files, its description, tags and preview picture, and your Discord name as its maker. Deleting
             it in My uploads takes it out of the Gallery and deletes its #theme-gallery post.</li>
         </ul>
