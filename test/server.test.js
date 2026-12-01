@@ -1,0 +1,211 @@
+// The upload path with a fake Discord (docs/PLAN.md 11): sign-in, membership, the cap and the role, the
+// checks, the admin page, approve / reject / remove / new versions, the webhooks, restarts.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp, configFromEnv } from '../server/app.js';
+import { themeFileText, BUILTINS } from '../src/themes.js';
+
+const old = (ms) => String((BigInt(ms - 1420070400000) << 22n) + 7n);   // a Discord id made at that time
+const USERS = {
+  member: { id: old(Date.UTC(2020, 0, 1)), username: 'nya', roles: [] },
+  maker: { id: old(Date.UTC(2020, 1, 1)), username: 'maker', roles: ['ROLE'] },
+  outsider: { id: old(Date.UTC(2020, 2, 1)), username: 'outsider', roles: null },
+  admin: { id: old(Date.UTC(2019, 0, 1)), username: 'aranrv', roles: [] },
+  young: { id: old(Date.now() - 86400e3), username: 'new', roles: [] },
+};
+const calls = [];
+let fake, app, base, dataDir, cfg, msgN = 0;
+
+function listen(handler) {
+  return new Promise((ok) => { const s = http.createServer(handler).listen(0, '127.0.0.1', () => ok(s)); });
+}
+
+before(async () => {
+  fake = await listen(async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const body = Buffer.concat(chunks).toString();
+    const who = (req.headers.authorization || '').replace('Bearer tok-', '');
+    calls.push({ method: req.method, path: u.pathname, query: u.search, body });
+    const j = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (u.pathname === '/oauth2/token') return j(200, { access_token: `tok-${new URLSearchParams(body).get('code')}`, refresh_token: 'r', expires_in: 3600 });
+    if (u.pathname === '/users/@me') return USERS[who] ? j(200, { id: USERS[who].id, username: USERS[who].username }) : j(401, {});
+    if (u.pathname === '/users/@me/guilds/GUILD/member') return !USERS[who] ? j(401, {}) : USERS[who].roles ? j(200, { roles: USERS[who].roles }) : j(404, {});
+    if (u.pathname.startsWith('/webhooks/') && req.method === 'POST') return u.search.includes('wait=true') ? j(200, { id: `m${++msgN}` }) : j(204, {});
+    if (u.pathname.startsWith('/webhooks/') && req.method === 'DELETE') { res.writeHead(204); return res.end(); }
+    j(404, {});
+  });
+  const fb = `http://127.0.0.1:${fake.address().port}`;
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gilbs-land-'));
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'gilbs-dist-'));
+  fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>GILB’s Land</title>');
+  cfg = { ...configFromEnv({}), dist, dataDir, clientId: 'CID', clientSecret: 'SECRET', guildId: 'GUILD', makerRole: 'ROLE',
+    adminId: USERS.admin.id, webhook: `${fb}/webhooks/pub`, queueWebhook: `${fb}/webhooks/queue`, sessionSecret: 'test',
+    api: fb, authorizeUrl: `${fb}/authorize`, perHour: 100, perDay: 100, ipPerHour: 1000, signinsPerHour: 1000 };
+  app = await listen(createApp(cfg));
+  base = `http://127.0.0.1:${app.address().port}`;
+  cfg.baseUrl = base;                                   // (the origin check and the redirect: this server)
+});
+after(() => { fake.close(); app.close(); });
+
+async function signIn(who) {
+  const r1 = await fetch(`${base}/auth/discord`, { redirect: 'manual' });
+  assert.equal(r1.status, 302);
+  const state = new URL(r1.headers.get('location')).searchParams.get('state');
+  const stateCookie = r1.headers.get('set-cookie').split(';')[0];
+  const r2 = await fetch(`${base}/auth/discord/callback?code=${who}&state=${state}`, { redirect: 'manual', headers: { cookie: stateCookie } });
+  assert.equal(r2.status, 302, `sign-in ${who}`);
+  return r2.headers.getSetCookie().find((c) => c.startsWith('gl_sid=')).split(';')[0];
+}
+const api = (cookie, p, method = 'GET', body) => fetch(`${base}${p}`, { method, headers: { cookie: cookie || '', 'Content-Type': 'application/json', Origin: base },
+  body: body ? JSON.stringify(body) : undefined });
+const PNG = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]).toString('base64');
+const bundle = (name, extra = {}) => ({ look: 'modern', name, about: 'Pink and bright.', tags: ['pink'], cc0: true,
+  theme: { text: themeFileText(name, BUILTINS[4].colors) }, layout: { builtin: true }, preview: PNG, ...extra });
+const queuePosts = () => calls.filter((c) => c.path === '/webhooks/queue' && c.method === 'POST').length;
+
+test('signed out: /api/me says so, uploading needs sign-in', async () => {
+  assert.deepEqual(await (await api('', '/api/me')).json(), { signedIn: false, signinReady: true });
+  assert.equal((await api('', '/api/uploads', 'POST', bundle('X'))).status, 401);
+});
+
+test('not a member: told so, with the invite; can’t upload', async () => {
+  const c = await signIn('outsider');
+  const me = await (await api(c, '/api/me')).json();
+  assert.equal(me.member, false);
+  assert.equal(me.canUpload, false);
+  const r = await api(c, '/api/uploads', 'POST', bundle('Outside'));
+  assert.equal(r.status, 403);
+  assert.match((await r.json()).invite, /discord\.gg/);
+});
+
+test('a member: two uploads wait for approval, a third is refused; nothing public yet', async () => {
+  const c = await signIn('member');
+  const q0 = queuePosts();
+  const r1 = await api(c, '/api/uploads', 'POST', bundle('Pinkie Pie'));
+  assert.equal(r1.status, 201);
+  assert.equal((await r1.json()).status, 'pending');
+  assert.equal(queuePosts(), q0 + 1, 'a notice in #gallery-queue');
+  assert.equal((await api(c, '/api/uploads', 'POST', bundle('Dusk'))).status, 201);
+  const r3 = await api(c, '/api/uploads', 'POST', bundle('Third'));
+  assert.equal(r3.status, 403);
+  assert.match((await r3.json()).error, /2 uploads/);
+  assert.deepEqual(await (await api('', '/api/bundles')).json(), [], 'nothing listed before approval');
+  const me = await (await api(c, '/api/me')).json();
+  assert.equal(me.count, 2);
+  assert.equal(me.canUpload, false);
+});
+
+test('the Theme maker role lifts the cap', async () => {
+  const c = await signIn('maker');
+  for (const n of ['M One', 'M Two', 'M Three']) assert.equal((await api(c, '/api/uploads', 'POST', bundle(n))).status, 201, n);
+  assert.equal((await (await api(c, '/api/me')).json()).canUpload, true);
+});
+
+test('the checks: bad files, a taken or built-in name, links, no CC0, a young account, another origin', async () => {
+  const c = await signIn('maker');
+  const r = await api(c, '/api/uploads', 'POST', bundle('Broken', { theme: { text: 'background=#000000 # dark\n' } }));
+  assert.equal(r.status, 400);
+  assert.ok((await r.json()).issues.length);
+  assert.match((await (await api(c, '/api/uploads', 'POST', bundle('Pinkie Pie'))).json()).issues[0].msg, /taken/);
+  assert.match((await (await api(c, '/api/uploads', 'POST', bundle('Classic'))).json()).issues[0].msg, /built-in/);
+  assert.match((await (await api(c, '/api/uploads', 'POST', bundle('Linky', { about: 'see https://x.y' }))).json()).error, /links/);
+  assert.match((await (await api(c, '/api/uploads', 'POST', bundle('NoCC0', { cc0: false }))).json()).error, /CC0/);
+  assert.equal((await api(c, '/api/uploads', 'POST', bundle('BadPng', { preview: 'data:image/png;base64,AAAA' }))).status, 400);
+  const y = await signIn('young');
+  assert.match((await (await api(y, '/api/uploads', 'POST', bundle('Young'))).json()).error, /younger/);
+  const f = await fetch(`${base}/api/uploads`, { method: 'POST', headers: { cookie: c, Origin: 'https://evil.example' }, body: '{}' });
+  assert.equal(f.status, 403);
+});
+
+test('the admin page: only ADMIN_ID; approve posts publicly, reject frees the slot, remove deletes the post', async () => {
+  const m = await signIn('member'), a = await signIn('admin');
+  assert.equal((await api(m, '/admin')).status, 404, 'not for others');
+  assert.equal((await api(m, '/admin/approve/abc', 'POST', {})).status, 404);
+  const page = await (await api(a, '/admin')).text();
+  assert.match(page, /Pinkie Pie/);
+  const my = await (await api(m, '/api/my')).json();
+  const pinkie = my.find((b) => b.name === 'Pinkie Pie'), dusk = my.find((b) => b.name === 'Dusk');
+
+  assert.equal((await api(a, `/admin/approve/${pinkie.id}`, 'POST', {})).status, 200);
+  const pub = calls.filter((x) => x.path === '/webhooks/pub' && x.method === 'POST');
+  assert.ok(pub.at(-1).query.includes('wait=true'));
+  assert.match(pub.at(-1).body, /Pinkie Pie/);
+  const listed = await (await api('', '/api/bundles')).json();
+  assert.deepEqual(listed.map((b) => b.name), ['Pinkie Pie']);
+  assert.equal(listed[0].author.name, 'nya');
+  assert.equal(listed[0].author.discordId, undefined, 'no Discord id in public');
+  assert.equal((await fetch(`${base}${listed[0].preview}`)).headers.get('content-type'), 'image/png');
+
+  assert.equal((await api(a, `/admin/reject/${dusk.id}`, 'POST', { reason: 'Too dark to read.' })).status, 200);
+  const mine = await (await api(m, '/api/my')).json();
+  assert.equal(mine.find((b) => b.name === 'Dusk').reason, 'Too dark to read.');
+  assert.equal((await (await api(m, '/api/me')).json()).canUpload, true, 'a rejected one frees its slot');
+
+  assert.equal((await api(a, `/admin/remove/${pinkie.id}`, 'POST', { reason: 'Report' })).status, 200);
+  assert.ok(calls.some((x) => x.method === 'DELETE' && x.path.startsWith('/webhooks/pub/messages/')), 'the post deleted');
+  assert.deepEqual(await (await api('', '/api/bundles')).json(), []);
+});
+
+test('a new version of a live bundle waits; approving it bumps the version and replaces the post', async () => {
+  const k = await signIn('maker'), a = await signIn('admin');
+  const one = (await (await api(k, '/api/my')).json()).find((b) => b.name === 'M One');
+  await api(a, `/admin/approve/${one.id}`, 'POST', {});
+  const r = await api(k, `/api/uploads/${one.id}`, 'PUT', bundle('M One', { about: 'Better.' }));
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).pendingVersion, true);
+  assert.equal((await (await api('', '/api/bundles')).json()).find((b) => b.id === one.id).about, 'Pink and bright.', 'the live one stays');
+  assert.equal((await api(k, `/api/uploads/${one.id}`, 'PUT', bundle('Renamed'))).status, 400, 'a version keeps its name');
+  const dels = calls.filter((x) => x.method === 'DELETE').length;
+  await api(a, `/admin/approve/${one.id}`, 'POST', {});
+  const live = (await (await api('', '/api/bundles')).json()).find((b) => b.id === one.id);
+  assert.equal(live.about, 'Better.');
+  assert.equal(live.version, 2);
+  assert.equal(calls.filter((x) => x.method === 'DELETE').length, dels + 1, 'the old post replaced');
+});
+
+test('deleting your own frees the slot; someone else’s is not yours to delete', async () => {
+  const m = await signIn('member'), k = await signIn('maker');
+  const dusk = (await (await api(m, '/api/my')).json()).find((b) => b.name === 'Dusk');
+  assert.equal((await api(k, `/api/uploads/${dusk.id}`, 'DELETE')).status, 404);
+  assert.equal((await api(m, `/api/uploads/${dusk.id}`, 'DELETE')).status, 200);
+  assert.ok(!(await (await api(m, '/api/my')).json()).some((b) => b.name === 'Dusk'));
+});
+
+test('after a restart every bundle is still there; the export has them all', async () => {
+  const again = createApp({ ...cfg });
+  const s2 = await listen(again);
+  const live = await (await fetch(`http://127.0.0.1:${s2.address().port}/api/bundles`)).json();
+  s2.close();
+  assert.ok(live.some((b) => b.name === 'M One'));
+  const a = await signIn('admin');
+  const all = await (await api(a, '/admin/export')).json();
+  assert.equal(all.length, 5, 'Pinkie Pie (removed), Dusk (deleted), M One, M Two, M Three');
+});
+
+test('signing out ends the session', async () => {
+  const c = await signIn('member');
+  assert.equal((await api(c, '/auth/logout', 'POST')).status, 200);
+  assert.equal((await (await api(c, '/api/me')).json()).signedIn, false);
+});
+
+test('the rate limit: a 6th upload in an hour is refused', async () => {
+  const limitedApp = createApp({ ...cfg, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gilbs-rl-')), perHour: 5 });
+  const s = await listen(limitedApp);
+  const b2 = `http://127.0.0.1:${s.address().port}`;
+  const r1 = await fetch(`${b2}/auth/discord`, { redirect: 'manual' });
+  const state = new URL(r1.headers.get('location')).searchParams.get('state');
+  const r2 = await fetch(`${b2}/auth/discord/callback?code=maker&state=${state}`, { redirect: 'manual', headers: { cookie: r1.headers.get('set-cookie').split(';')[0] } });
+  const c = r2.headers.getSetCookie().find((x) => x.startsWith('gl_sid=')).split(';')[0];
+  const codes = [];
+  for (let i = 0; i < 6; i++) {
+    codes.push((await fetch(`${b2}/api/uploads`, { method: 'POST', headers: { cookie: c, 'Content-Type': 'application/json' },
+      body: JSON.stringify(bundle(`Rate ${i}`)) })).status);
+  }
+  s.close();
+  assert.deepEqual(codes, [201, 201, 201, 201, 201, 429]);
+});

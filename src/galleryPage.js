@@ -10,6 +10,7 @@ import { BUILTIN_LAYOUTS, fullLayout, drawLayout, drawList, drawScreen, SCREENS 
 import { downloadNames, themeDirOf } from './gallery.js';
 import { installBundle } from './install.js';
 import { remixFrom } from './bundle.js';
+import { report } from './account.js';
 import starters from '../gallery/starters/starters.json';
 
 const STARTER_TEXT = import.meta.glob('../gallery/starters/**/*.txt', { query: '?raw', import: 'default', eager: true });
@@ -149,7 +150,7 @@ function renderDetail(b) {
           : '<p class="hint">Connect your player (top right) to add it straight to it.</p>'}
         <div class="row">
           <button type="button" class="btn small" id="gal-remix">Remix in the editor</button>
-          ${b.starter ? '' : '<button type="button" class="btn small" id="gal-dl">Download</button>'}
+          ${b.starter ? '' : '<button type="button" class="btn small" id="gal-dl">Download</button><button type="button" class="btn small ghost" id="gal-report">Report</button>'}
         </div>
         <div class="status" id="gal-status" role="status">${esc(gal.status)}</div>
         <h3>Files</h3>
@@ -205,11 +206,8 @@ export function setupGallery() {
     $('gal-sort')?.addEventListener('change', (ev) => { gal.sort = ev.target.value; render(); });
     for (const el of document.querySelectorAll('[data-gal-open]')) {
       el.addEventListener('click', () => {
-        gal.open = el.dataset.galOpen;
-        gal.screen = 'np';
         gal.status = '';
-        render();
-        window.scrollTo({ top: 0 });
+        location.hash = `#gallery/${el.dataset.galOpen}`;   // (main.js follows it: Back and shared links work)
       });
     }
     return;
@@ -219,7 +217,12 @@ export function setupGallery() {
   const cv = $('gal-cv');
   if (cv) drawDetail(cv, b, gal.screen);
   for (const x of document.querySelectorAll('[data-gal-check]')) drawPreview(x, x.dataset.galCheck, view(b).raw);
-  document.querySelector('[data-gal-back]')?.addEventListener('click', () => { gal.open = null; render(); });
+  document.querySelector('[data-gal-back]')?.addEventListener('click', () => { location.hash = '#gallery'; });
+  $('gal-report')?.addEventListener('click', async () => {
+    const why = prompt(`What’s wrong with “${b.name}”? (GILB’s team reads this)`);
+    if (why === null) return;
+    try { await report(b.id, why); status('Thanks: the report was sent.'); } catch (err) { status(`Couldn’t send it: ${err.message}`); }
+  });
   for (const el of document.querySelectorAll('[data-gal-screen]')) {
     el.addEventListener('click', () => { gal.screen = el.dataset.galScreen; render(); });
   }

@@ -17,6 +17,7 @@ import { themeEd, layEd, layoutParts, layoutProps, layoutUnder, wireLayout, isOt
 import { lintBundle } from './gallerylint.js';
 import { themeDirOf, downloadNames, FOLDER_MAX } from './gallery.js';
 import { installBundle } from './install.js';
+import { shareHtml, setupShare, loadMe } from './account.js';
 
 const DRAFT_KEY = 'gilbs-land.draft';
 const lookName = (look) => (look === 'retro' ? 'Retro' : 'Modern');
@@ -81,6 +82,20 @@ export function startFromStarter(look, name) {
   bun.theme = 'own';
   useBuiltinLayout();
   bun.name = `${name} copy`.replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 23);
+}
+
+/** What the share box uploads: the bundle as the server's checks take it, with a 320 x 170 picture of its
+ *  Now Playing (the gallery's card and the Discord post). */
+function sharePayload() {
+  const cv = document.createElement('canvas');
+  cv.width = 320;
+  cv.height = 170;
+  const p = layEd;
+  drawLayout(cv, p.els, shownColors(), -1, undefined, p.header);
+  return { look: bun.look, name: bun.name,
+    theme: bun.theme === 'builtin' ? { builtin: builtinName() } : { text: themeText() },
+    layout: bun.layout === 'own' ? { text: layoutText() } : { builtin: true },
+    preview: cv.toDataURL('image/png') };
 }
 
 /** A gallery bundle into the editor (the gallery's Remix): its colours (or built-in theme) and layout (or
@@ -297,6 +312,7 @@ function stepFinish(L) {
       ${canSave && onP ? `<button type="button" class="btn small danger" id="bc-delete">Delete “${esc(bun.from.slice(2))}” from the player</button>` : ''}
     </div>
     <div class="status" id="bc-status" role="status">${esc(bun.status)}</div>
+    ${shareHtml({ name: bun.name, look: bun.look, ok: !L.errors.length })}
     <div class="sub-card">
       <h3>Then, on the player</h3>
       <ol class="howto">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
@@ -409,6 +425,10 @@ export function setupBundle() {
   const status = (s) => { bun.status = s; const el = $('bc-status'); if (el) el.textContent = s; else if (s) toast(s, 5000); };
   const canSave = !!state.root && state.fw.id === 'rechord';
   saveDraft();
+  if (bun.tab === 'finish') {
+    loadMe();
+    setupShare(sharePayload);
+  }
 
   // the preview
   const cv = $('ly-cv');

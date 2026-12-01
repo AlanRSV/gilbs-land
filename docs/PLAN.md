@@ -26,7 +26,14 @@ sessions.
   sort, a detail view (every screen, the colour check, the files), Add to player (/ "Use on my player" for a
   starter: only LOOK.TXT), Download, Remix (into the editor). `/api/bundles` answers [] (MOCK_BUNDLES=a JSON
   file for testing: `test/fixtures/bundles.json`). Tested in Chrome with a stand-in player.
-- Next: phase 5 (uploads), phase 7 (How to share), phase 5b (optional).
+- Phase 5 built 2026-12-01 (`server/app.js`, `store.js`, `discord.js`, `src/account.js`): Discord sign-in
+  (identify, guilds.members.read; GILB Testers members only, accounts 7 days or older), the cap of 2 unless
+  "Theme maker", Share from the editor's Finish step (gallerylint, names unique, about ≤140 characters with
+  no links, a PNG preview ≤60 KB), My uploads (change, delete), Report, `/admin` for ADMIN_ID only
+  (approve, reject, remove, export), #gallery-queue and #theme-gallery webhooks, files on the /data volume.
+  Tested end to end against a stand-in Discord (`test/server.test.js` and in Chrome). Not yet with real
+  Discord on the live site.
+- Next: phase 7 (How to share), phase 5b (optional).
 
 **The name:** the site is **GILB's Land**. GitHub repo names can't hold an apostrophe or a space, so
 the repo is **AlanRSV/gilbs-land**, with "GILB's Land" as the site title.

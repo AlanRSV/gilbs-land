@@ -3,9 +3,16 @@
 import { state, esc, setRender, toast } from './app.js';
 import { canOpenFolders, pickPlayer, isGilbPlayer } from './player.js';
 import { bun, renderBundle, setupBundle, loadDraft, startFromStarter } from './bundle.js';
-import { renderGallery, setupGallery } from './galleryPage.js';
+import { renderGallery, setupGallery, gal } from './galleryPage.js';
+import { acct, loadMe, accountBox, signOut, renderMine, setupMine } from './account.js';
 
-const page = () => (location.hash === '#gallery' ? 'gallery' : 'create');
+// #create, #gallery, #gallery/<id> (one bundle: the Discord posts link there), #mine (My uploads)
+const page = () => (location.hash.startsWith('#gallery') ? 'gallery' : location.hash === '#mine' ? 'mine' : 'create');
+function followHash() {
+  const m = location.hash.match(/^#gallery\/([a-z0-9-]+)$/);
+  if (m) { gal.open = m[1]; gal.screen = 'np'; }
+  else if (location.hash === '#gallery') gal.open = null;
+}
 
 const app = document.getElementById('app');
 
@@ -47,21 +54,24 @@ function render() {
       <nav class="nav" aria-label="Sections">
         <a href="#create" ${page() === 'create' ? 'aria-current="page"' : ''}>Create</a>
         <a href="#gallery" ${page() === 'gallery' ? 'aria-current="page"' : ''}>Gallery</a>
+        ${acct.me?.signedIn ? `<a href="#mine" ${page() === 'mine' ? 'aria-current="page"' : ''}>My uploads</a>` : ''}
       </nav>
       <span class="spacer"></span>
+      ${accountBox()}
       ${playerBox()}
     </div></header>
     <main class="page">
       ${notice()}
-      ${page() === 'gallery' ? renderGallery() : renderBundle()}
+      ${page() === 'gallery' ? renderGallery() : page() === 'mine' ? renderMine() : renderBundle()}
       <p class="foot">Themes and layouts for <b>GILB</b>, the firmware for the SNOWSKY Echo Mini. Made in your browser; nothing is
-        uploaded. Covers, tags and playlists: <a href="${ECHO_LIBRARY}" target="_blank" rel="noopener">Echo Library</a>.</p>
+        uploaded unless you share it. Covers, tags and playlists: <a href="${ECHO_LIBRARY}" target="_blank" rel="noopener">Echo Library</a>.</p>
     </main>`;
   if (page() === 'gallery') setupGallery();
+  else if (page() === 'mine') setupMine();
   else setupBundle();
 }
 setRender(render);
-window.addEventListener('hashchange', () => { render(); window.scrollTo({ top: 0 }); });
+window.addEventListener('hashchange', () => { followHash(); render(); window.scrollTo({ top: 0 }); });
 
 app.addEventListener('click', async (e) => {
   const el = e.target.closest('button[data-action]');
@@ -78,6 +88,8 @@ app.addEventListener('click', async (e) => {
     state.fw = { id: (await isGilbPlayer(root)) ? 'rechord' : null };
     if (!state.fw.id) toast('No GILB found there (no GILB.CFG or GILB folder). Pick the player’s internal storage.', 5000);
     render();
+  } else if (el.dataset.action === 'signout') {
+    signOut();
   } else if (el.dataset.action === 'close') {
     state.root = null;
     state.fw = { id: null };
@@ -86,6 +98,8 @@ app.addEventListener('click', async (e) => {
 });
 
 loadDraft();
+followHash();
+loadMe();
 // ?look=retro starts a Retro bundle (links from Echo Library and the GILB site)
 const look = new URLSearchParams(location.search).get('look');
 if (look === 'retro' && bun.look !== 'retro') { startFromStarter('retro', 'LCD'); bun.from = 's:retro:LCD'; }

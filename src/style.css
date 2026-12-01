@@ -261,3 +261,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .gal-file pre { max-height: 220px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 10px; font-size: 11.5px; white-space: pre; margin: 8px 0 0; }
 .nav a:hover { color: var(--text); }
 [data-gal-back] { align-self: flex-start; }
+
+/* ---- signed in: the account, the share box, My uploads ---- */
+.acct { display: flex; gap: 4px; align-items: center; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.mine { display: flex; flex-direction: column; gap: 10px; }
+.mine-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 12px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); }
+.mine-row img { width: 128px; height: auto; border-radius: 6px; image-rendering: pixelated; }
+.mine-info { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 640px) { .acct { order: 2; } }
+a.btn { text-decoration: none; }
+.mine-info > .tag, .mine-info b { align-self: flex-start; }

@@ -17,11 +17,29 @@ Every preview shows the colours the player's 16-bit screen really shows. The fil
 player reads them (a comment after a value, for example, makes the player skip that line, and the
 site does the same).
 
-The **Gallery** shows every bundle in its own colours and layout (GILB's built-in themes as starters; uploads
-later): filters, search, a detail view of every screen, Add to player, Download and Remix.
+The **Gallery** shows every bundle in its own colours and layout (GILB's built-in themes as starters, and
+approved uploads): filters, search, a detail view of every screen, Add to player, Download, Remix and Report.
 
-Coming next (see [docs/PLAN.md](docs/PLAN.md)):
-uploads for members of the GILB Testers Discord.
+**Uploads:** members of the GILB Testers Discord sign in with Discord and share a bundle from the editor's
+Finish step (2 at a time; the "Theme maker" role has no cap). Each upload waits for approval on `/admin`;
+an approved one shows in the Gallery and is posted to #theme-gallery. **My uploads** lists yours.
+
+Coming next (see [docs/PLAN.md](docs/PLAN.md)): a "How to share" page.
+
+## Server settings (Railway variables)
+
+| Variable | What |
+| --- | --- |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | the Discord app (its OAuth2 redirect: `<site>/auth/discord/callback`) |
+| `DISCORD_GUILD_ID`, `THEME_MAKER_ROLE_ID` | the GILB Testers server, and the role without the upload cap |
+| `ADMIN_ID` | the Discord user who may open `/admin` |
+| `DISCORD_WEBHOOK_URL`, `DISCORD_QUEUE_WEBHOOK_URL` | #theme-gallery (approved), #gallery-queue (waiting, reports) |
+| `SESSION_SECRET` | signs the sign-in cookie |
+| `BASE_URL` | optional, default the Railway address |
+| `DATA_DIR` | optional, default `/data` (the Railway volume) |
+
+Limits, all optional: `UPLOAD_CAP` (2), `MIN_ACCOUNT_DAYS` (7), `UPLOADS_PER_HOUR`, `UPLOADS_PER_DAY`,
+`SIGNINS_PER_IP_HOUR`, `WRITES_PER_IP_HOUR`.
 
 ## Develop
 
@@ -53,7 +71,10 @@ The built-in themes and layouts come from the firmware: with a GILB checkout nex
 | `src/install.js` | installing a bundle on the open player (the editor and the gallery) |
 | `src/galleryPage.js` | the Gallery: cards, filters, the detail view, Add to player, Remix |
 | `src/player.js` | opening the player and writing to it |
-| `server/server.js` | the server (static files now; uploads later) |
+| `src/account.js` | sign-in, sharing from the editor, My uploads, Report |
+| `server/server.js` | starts the server |
+| `server/app.js` | the routes: bundles, sign-in, uploads, reports, `/admin` |
+| `server/store.js`, `server/discord.js` | uploads on the volume; Discord sign-in, membership and webhooks |
 | `scripts/export-builtins.mjs` | the built-ins from the firmware source |
 | `gallery/starters/` | the nine starter bundles (generated) |
 
