@@ -41,7 +41,8 @@ sessions.
   the queue with Approve / Reject… (a report: Take down…), a reason modal, only ADMIN_ID's clicks count
   (others get a private "only the admin"), a decision on `/admin` edits the notice; membership through the
   bot, sign-in asks only for identify and keeps no user token. Without those variables, phase 5 as before.
-  Tested with signed fake interactions (`test/server.test.js`); not yet with real Discord.
+  Tested with signed fake interactions (`test/server.test.js`), then live by the user 2026-12-01: works.
+  The bot is its own Discord app (its token, public key and Interactions Endpoint URL); sign-in uses the first.
 - Every phase is built.
 
 **The name:** the site is **GILB's Land**. GitHub repo names can't hold an apostrophe or a space, so
