@@ -241,16 +241,84 @@ const mixHex = (a, b, t) => {
 };
 const roleOf = (c, r, dflt) => (r === 'panel' ? mixHex(c.background, c.text, 36 / 256) : c[r] || dflt);
 
+// ---- the sample cover: a stand-in for the album's picture (drawn here, so no one's artwork), or the user's own ----
+export const COVERS = [['stripes', 'Stripes'], ['sunset', 'Sunset'], ['night', 'Night'], ['ocean', 'Ocean'], ['mine', 'Your picture']];
+const cover = { pick: 'stripes', mine: null, cache: {} };
+/** The preview's cover: one of COVERS; for 'mine', img is a canvas (the user's picture, square). */
+export function setCover(pick, img) {
+  if (pick === 'mine' && img) cover.mine = img;
+  cover.pick = COVERS.some(([id]) => id === pick) && (pick !== 'mine' || cover.mine) ? pick : 'stripes';
+}
+export const coverPick = () => cover.pick;
+/** fn() drawn with another cover (the shared preview never carries the user's own picture). */
+export function withCover(pick, fn) {
+  const was = cover.pick;
+  cover.pick = pick;
+  try { return fn(); } finally { cover.pick = was; }
+}
+function seeded(n) { let s = n; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
+function coverArt(pick) {
+  if (pick === 'mine') return cover.mine;
+  if (cover.cache[pick]) return cover.cache[pick];
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 224;
+  const g = cv.getContext('2d'), S = 224, rnd = seeded(7);
+  const grad = (stops, y0 = 0, y1 = S) => { const l = g.createLinearGradient(0, y0, 0, y1); stops.forEach((c, i) => l.addColorStop(i / (stops.length - 1), c)); return l; };
+  if (pick === 'sunset') {
+    g.fillStyle = grad(['#2B1055', '#7A1F5C', '#E8505B', '#F9A65A']); g.fillRect(0, 0, S, S);
+    g.fillStyle = '#FFD56B'; g.beginPath(); g.arc(S / 2, S * 0.62, S * 0.26, Math.PI, 0); g.fill();
+    g.fillStyle = '#F9A65A';
+    for (let i = 0; i < 5; i++) g.fillRect(0, S * (0.48 + i * 0.03), S, 2 + i);
+    g.fillStyle = '#1B0B33';
+    g.beginPath(); g.moveTo(0, S); g.lineTo(0, S * 0.7); g.lineTo(S * 0.25, S * 0.6); g.lineTo(S * 0.45, S * 0.72); g.lineTo(S * 0.7, S * 0.56);
+    g.lineTo(S, S * 0.7); g.lineTo(S, S); g.fill();
+  } else if (pick === 'night') {
+    g.fillStyle = grad(['#05060F', '#141B3C', '#2A2F5E']); g.fillRect(0, 0, S, S);
+    g.fillStyle = '#FFFFFF';
+    for (let i = 0; i < 60; i++) g.fillRect(rnd() * S, rnd() * S * 0.6, 1.5, 1.5);
+    g.fillStyle = '#F4F1D0'; g.beginPath(); g.arc(S * 0.74, S * 0.24, S * 0.1, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#141B3C'; g.beginPath(); g.arc(S * 0.78, S * 0.21, S * 0.09, 0, Math.PI * 2); g.fill();
+    for (let x = 0; x < S;) {
+      const w = 18 + rnd() * 26, h = S * (0.2 + rnd() * 0.35);
+      g.fillStyle = '#0B0D1C'; g.fillRect(x, S - h, w, h);
+      g.fillStyle = '#FFC857';
+      for (let wy = S - h + 6; wy < S - 6; wy += 9) for (let wx = x + 4; wx < x + w - 4; wx += 7) if (rnd() < 0.35) g.fillRect(wx, wy, 3, 4);
+      x += w + 2;
+    }
+  } else if (pick === 'ocean') {
+    g.fillStyle = grad(['#8FD3F4', '#C9ECF8'], 0, S * 0.55); g.fillRect(0, 0, S, S * 0.55);
+    g.fillStyle = grad(['#1F6F9F', '#0B3C5D'], S * 0.55, S); g.fillRect(0, S * 0.55, S, S * 0.45);
+    g.strokeStyle = '#7FC8E8'; g.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const y = S * (0.62 + i * 0.065);
+      g.beginPath();
+      for (let x = 0; x <= S; x += 8) g.lineTo(x, y + Math.sin((x + i * 13) / 12) * 2.5);
+      g.stroke();
+    }
+    g.fillStyle = '#FFFFFF';
+    g.beginPath(); g.moveTo(S * 0.42, S * 0.53); g.lineTo(S * 0.42, S * 0.22); g.lineTo(S * 0.6, S * 0.53); g.fill();
+    g.fillStyle = '#E4572E'; g.fillRect(S * 0.32, S * 0.53, S * 0.34, S * 0.05);
+    g.fillStyle = '#FFE66D'; g.beginPath(); g.arc(S * 0.18, S * 0.18, S * 0.08, 0, Math.PI * 2); g.fill();
+  } else return null;
+  cover.cache[pick] = cv;
+  return cv;
+}
+
 function sampleCover(g, x, y, s, c, tint) {          // a stand-in for the album's picture
-  const cols = ['#E4572E', '#F3A712', '#29335C', '#669BBC', '#A8C686', '#F0E2A3'];
-  for (let i = 0; i < 6; i++) {
-    g.fillStyle = cols[i];
-    g.fillRect(x + (i * s) / 6, y, s / 6 + 1, s);
+  const art = cover.pick !== 'stripes' && coverArt(cover.pick);
+  if (art) g.drawImage(art, x, y, s, s);
+  else {
+    const cols = ['#E4572E', '#F3A712', '#29335C', '#669BBC', '#A8C686', '#F0E2A3'];
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = cols[i];
+      g.fillRect(x + (i * s) / 6, y, s / 6 + 1, s);
+    }
+    g.fillStyle = '#ffffff55';
+    g.beginPath();
+    g.arc(x + s * 0.6, y + s * 0.4, s * 0.22, 0, Math.PI * 2);
+    g.fill();
   }
-  g.fillStyle = '#ffffff55';
-  g.beginPath();
-  g.arc(x + s * 0.6, y + s * 0.4, s * 0.22, 0, Math.PI * 2);
-  g.fill();
   if (!tint) return;
   const d = g.getImageData(x * g.getTransform().a, y * g.getTransform().d, s * g.getTransform().a, s * g.getTransform().d);
   const dark = c.text, light = c.background;

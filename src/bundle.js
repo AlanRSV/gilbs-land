@@ -11,7 +11,8 @@ import { getDir, writeFileData, listTxt, readTextFile, downloadText, canOpenFold
 import { TOKENS, BUILTINS, derive, themeFileText, parseThemeFile, readability, shown, RETRO_KEYS, RETRO_BUILTINS,
   retroDerive, retroFileText, parseRetroFile, retroReadability } from './themes.js';
 import { SCREENS, RETRO_SCREENS, PREVIEW_W, PREVIEW_H, drawPreview } from './themepreview.js';
-import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS } from './layouts.js';
+import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS,
+  COVERS, setCover, coverPick, withCover } from './layouts.js';
 import { themeEd, layEd, layoutParts, layoutProps, layoutUnder, wireLayout, isOther, layFile, pictureBlock, setupPicture,
   SIMPLE, pick4 } from './editor.js';
 import { lintBundle } from './gallerylint.js';
@@ -91,7 +92,7 @@ function sharePayload() {
   cv.width = 320;
   cv.height = 170;
   const p = layEd;
-  drawLayout(cv, p.els, shownColors(), -1, undefined, p.header);
+  withCover(coverPick() === 'mine' ? 'stripes' : coverPick(), () => drawLayout(cv, p.els, shownColors(), -1, undefined, p.header));
   return { look: bun.look, name: bun.name,
     theme: bun.theme === 'builtin' ? { builtin: builtinName() } : { text: themeText() },
     layout: bun.layout === 'own' ? { text: layoutText() } : { builtin: true },
@@ -129,25 +130,65 @@ export function remixFrom(b) {
   bun.status = '';
   bun.full = null;
   layEd.sel = -1;
+  markOrigin(b.name);
 }
 
-// ---- the draft, kept in this browser ----
-function saveDraft() {
+// ---- the draft, kept in this browser; and Undo / Redo (the same snapshot) ----
+const snapshot = () => ({
+  name: bun.name, look: bun.look, layout: bun.layout, from: bun.from, theme: bun.theme, themeBuiltin: bun.themeBuiltin,
+  colors: themeEd.colors, base: themeEd.base, mode: themeEd.mode, retro: { c: themeEd.retro.c, extra: themeEd.retro.extra },
+  parts: bun.layout === 'own' ? layFile() : null,
+});
+function saveDraft(merge = false) {
+  record(merge);
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({
-      name: bun.name, look: bun.look, layout: bun.layout, from: bun.from, useLayout: bun.useLayout, tab: bun.tab,
-      theme: bun.theme, themeBuiltin: bun.themeBuiltin,
-      colors: themeEd.colors, base: themeEd.base, mode: themeEd.mode, retro: { c: themeEd.retro.c, extra: themeEd.retro.extra },
-      parts: bun.layout === 'own' ? layFile() : null,
-    }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...snapshot(), useLayout: bun.useLayout, tab: bun.tab }));
   } catch { /* (no storage: the draft is just not kept) */ }
 }
-export function loadDraft() {
-  let d;
-  try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { d = null; }
-  if (!d || typeof d !== 'object') return startFromStarter('modern', 'Pink');
-  Object.assign(bun, { name: d.name ?? bun.name, look: d.look === 'retro' ? 'retro' : 'modern', from: d.from || '', useLayout: d.useLayout !== false });
-  if (STEPS.some(([s]) => s === d.tab)) bun.tab = d.tab;
+
+// every change is a step back (a colour dragged, a name typed: one step for the burst)
+const hist = { list: [], i: -1, at: 0, origin: null, originName: '' };
+function record(merge) {
+  const s = JSON.stringify(snapshot());
+  if (hist.list[hist.i] === s) return;
+  const now = Date.now();
+  if (merge && hist.i > 0 && now - hist.at < 800) hist.list[hist.i] = s;
+  else {
+    hist.list = hist.list.slice(0, hist.i + 1);
+    hist.list.push(s);
+    if (hist.list.length > 200) hist.list.shift();
+    hist.i = hist.list.length - 1;
+  }
+  hist.at = merge ? now : 0;
+  histButtons();
+}
+function histButtons() {
+  const u = document.getElementById('bc-undo'), r = document.getElementById('bc-redo');
+  if (u) u.disabled = hist.i <= 0;
+  if (r) r.disabled = hist.i >= hist.list.length - 1;
+}
+/** Where Reset goes: the starting point just picked (a starter, a bundle on the player, a remix). */
+function markOrigin(label) {
+  hist.origin = JSON.stringify(snapshot());
+  hist.originName = label;
+}
+function undo(step) {
+  const j = hist.i + step;
+  if (j < 0 || j >= hist.list.length) return;
+  hist.i = j;
+  applyState(JSON.parse(hist.list[j]));
+  render();
+}
+function resetBundle() {
+  if (!hist.origin) return;
+  const name = bun.name;
+  applyState(JSON.parse(hist.origin));
+  bun.name = name;                                        // (Reset is the colours and layout; the name stays)
+  render();
+}
+
+function applyState(d) {
+  Object.assign(bun, { name: d.name ?? bun.name, look: d.look === 'retro' ? 'retro' : 'modern', from: d.from || '' });
   bun.theme = d.theme === 'builtin' ? 'builtin' : 'own';
   if (typeof d.themeBuiltin === 'string') bun.themeBuiltin = d.themeBuiltin;
   if (d.colors) themeEd.colors = { ...themeEd.colors, ...d.colors };
@@ -164,11 +205,33 @@ export function loadDraft() {
     bun.layout = 'builtin';
     useBuiltinLayout();
   }
+  layEd.sel = -1;
+  bun.full = null;
 }
+export function loadDraft() {
+  let d;
+  try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { d = null; }
+  try { setCover(localStorage.getItem('gilbs-land.cover') || 'stripes'); } catch { /* (none) */ }
+  if (!d || typeof d !== 'object') { startFromStarter('modern', 'Pink'); return markOrigin('Pink'); }
+  applyState(d);
+  bun.useLayout = d.useLayout !== false;
+  if (STEPS.some(([s]) => s === d.tab)) bun.tab = d.tab;
+  if (bun.from.startsWith('s:')) {                        // (Reset: the starter it came from)
+    const keep = snapshot(), [, look, n] = bun.from.split(':');
+    startFromStarter(look, n);
+    markOrigin(n);
+    applyState(keep);
+  }
+}
+let showNums = true;
+try { showNums = localStorage.getItem('gilbs-land.nums') !== '0'; } catch { /* (default) */ }
 
 // ---- pieces of the page ----
+/** A colour's number: the same on the preview's spots (Modern: its place among the 25; Retro: 1 to 3). */
+const numOf = (key) => (bun.look === 'retro' ? RETRO_KEYS.findIndex((k) => k.key === key) : TOKENS.findIndex((t) => t.key === key)) + 1;
 function swatch(attr, key, value, label, hint = '') {
-  return `<label class="swatch" title="${esc(hint)}">
+  return `<label class="swatch" title="${esc(hint)}" data-bc-sw="${key}">
+      <span class="num">${numOf(key)}</span>
       <input type="color" ${attr}="${key}" value="${String(value).toLowerCase()}" aria-label="${esc(label)}">
       <span class="lbl">${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ''}</span>
       <span class="hex" data-bc-hex="${key}">${esc(String(value).toUpperCase())}</span>
@@ -333,9 +396,17 @@ function stage() {
       <p class="hint">Every colour of the theme on GILB’s ${lookName(bun.look)} screens.</p>`;
   }
   const own = bun.layout === 'own';
+  const spots = spotsOn();
+  const covers = bun.screen === 'np' ? `<div class="cover-pick" role="group" aria-label="Sample cover"><span class="faint">Cover</span>
+      ${COVERS.map(([id, n]) => `<button type="button" class="chip small" data-bc-cover="${id}" aria-pressed="${coverPick() === id}">${n}</button>`).join('')}
+      <input type="file" id="bc-cover-file" accept="image/*" hidden></div>` : '';
+  const nums = bun.tab === 'colours' && bun.theme === 'own'
+    ? `<label class="check-row small"><input type="checkbox" id="bc-nums" ${showNums ? 'checked' : ''}> Show numbers (click one for its colour)</label>` : '';
   return `${chips}
-    <div class="device"><canvas id="ly-cv" tabindex="0" width="${320 * 3}" height="${170 * 3}"
-      style="cursor:${own && bun.screen !== 'header' ? 'crosshair' : 'default'}" aria-label="The ${esc(bun.screen)} screen in this bundle"></canvas></div>
+    <div class="device"><div class="cv-wrap"><canvas id="ly-cv" tabindex="0" width="${320 * 3}" height="${170 * 3}"
+      style="cursor:${own && bun.screen !== 'header' ? 'crosshair' : 'default'}" aria-label="The ${esc(bun.screen)} screen in this bundle"></canvas>
+      ${spots ? '<div class="spots" id="bc-spots"></div>' : ''}</div></div>
+    ${covers || nums ? `<div class="under-preview">${covers}${nums}</div>` : ''}
     ${own ? `<div class="tools">${layoutUnder()}</div>`
     : `<p class="hint">The built-in layout in your colours. To move things around, choose <b>My own layout</b> in the Layout step.</p>`}`;
 }
@@ -351,6 +422,11 @@ export function renderBundle() {
       <div class="seg" role="group" aria-label="Look">
         <button type="button" data-bc-look="modern" aria-pressed="${bun.look === 'modern'}">Modern</button>
         <button type="button" data-bc-look="retro" aria-pressed="${bun.look === 'retro'}">Retro</button></div>
+      <div class="hist" role="group" aria-label="History">
+        <button type="button" class="btn ghost small" id="bc-undo" title="Undo (Ctrl+Z)" ${hist.i <= 0 ? 'disabled' : ''}>↶ Undo</button>
+        <button type="button" class="btn ghost small" id="bc-redo" title="Redo (Ctrl+Shift+Z)" ${hist.i >= hist.list.length - 1 ? 'disabled' : ''}>↷ Redo</button>
+        ${hist.origin ? `<button type="button" class="btn ghost small" id="bc-reset" title="Back to the starting point (the name stays; Undo brings it back)">Reset to ${esc(hist.originName)}</button>` : ''}
+      </div>
       ${badgeHtml(L)}
     </div>
     <div class="studio" id="bc-ed">
@@ -415,8 +491,71 @@ async function startFrom(v, status) {
   bun.status = '';
   bun.full = null;
   layEd.sel = -1;
+  markOrigin(v.split(':').pop());
   render();
 }
+
+// ---- the numbered spots: which colour paints what, found by watching the preview being drawn ----
+const spotsOn = () => showNums && bun.tab === 'colours' && bun.theme === 'own' && bun.screen !== 'check';
+/** fn() drawing on cv, with every fillRect / strokeRect / fillText noted: [{ x, y, w, h, col }] in the screen's 320 x 170. */
+function watchDraw(cv, fn) {
+  const g = cv.getContext('2d', { willReadFrequently: true }), ops = [];
+  const note = (x, y, w, h, col) => { if (typeof col === 'string' && w > 0 && h > 0) ops.push({ x, y, w, h, col: col.toLowerCase() }); };
+  g.fillRect = function (x, y, w, h) { note(x, y, w, h, this.fillStyle); return CanvasRenderingContext2D.prototype.fillRect.call(this, x, y, w, h); };
+  g.strokeRect = function (x, y, w, h) { note(x, y, w, h, this.strokeStyle); return CanvasRenderingContext2D.prototype.strokeRect.call(this, x, y, w, h); };
+  g.fillText = function (t, x, y, mw) {
+    const w = this.measureText(t).width, px = parseFloat((this.font.match(/(\d+(?:\.\d+)?)px/) || [0, 12])[1]);
+    const x0 = this.textAlign === 'center' ? x - w / 2 : this.textAlign === 'right' || this.textAlign === 'end' ? x - w : x;
+    note(x0, y - px * 0.8, w, px, this.fillStyle);
+    return CanvasRenderingContext2D.prototype.fillText.call(this, t, x, y, mw);
+  };
+  try { fn(); } finally { delete g.fillRect; delete g.strokeRect; delete g.fillText; }
+  return ops;
+}
+/** The spots: one per colour of the theme that's on this screen, at the biggest thing it paints (small things placed first). */
+function placeSpots(ops) {
+  const box = document.getElementById('bc-spots');
+  if (!box) return;
+  const col = shownColors(), byHex = new Map();
+  const keys = bun.look === 'retro' ? RETRO_KEYS.map((k) => k.key) : TOKENS.map((t) => t.key);
+  const valueOf = (k) => (bun.look === 'retro' ? shown(themeEd.retro.c[k]) : col[k]).toLowerCase();
+  for (const k of keys) { const h = valueOf(k); if (!byHex.has(h)) byHex.set(h, []); byHex.get(h).push(k); }
+  const best = new Map();                                 // hex -> its biggest op
+  for (const o of ops) {
+    if (!byHex.has(o.col) || o.x > 320 || o.y > 170) continue;
+    const a = o.w * o.h, b = best.get(o.col);
+    if (!b || a > b.w * b.h) best.set(o.col, o);
+  }
+  const placed = [];
+  const free = (x, y) => placed.every((p) => Math.hypot(p.x - x, p.y - y) >= 15);
+  const html = [];
+  for (const [hex, o] of [...best].sort((a, b) => a[1].w * a[1].h - b[1].w * b[1].h)) {
+    const r = { x: Math.max(0, o.x), y: Math.max(0, o.y), w: Math.min(o.w, 320 - Math.max(0, o.x)), h: Math.min(o.h, 170 - Math.max(0, o.y)) };
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    const tries = [[r.x + r.w + 7, cy], [cx, cy], [r.x + 7, r.y + 7], [r.x + r.w - 7, r.y + r.h - 7], [r.x - 7, cy], [cx, r.y - 7], [cx, r.y + r.h + 7],
+      [r.x + r.w - 7, r.y + 7], [r.x + 7, r.y + r.h - 7]];
+    const at = tries.map(([x, y]) => [Math.min(313, Math.max(7, x)), Math.min(163, Math.max(7, y))]).find(([x, y]) => free(x, y));
+    if (!at) continue;
+    placed.push({ x: at[0], y: at[1] });
+    const ks = byHex.get(hex), label = ks.map((k) => (bun.look === 'retro' ? RETRO_KEYS : TOKENS).find((t) => t.key === k).label).join(', ');
+    html.push(`<button type="button" class="spot" data-bc-spot="${ks[0]}" style="left:${(at[0] / 320) * 100}%;top:${(at[1] / 170) * 100}%"
+      title="${esc(label)}" aria-label="${esc(label)}">${numOf(ks[0])}</button>`);
+  }
+  box.innerHTML = html.join('');
+}
+/** A spot clicked: its colour's swatch, shown and flashed (Modern's simple mode opens all 25 for one of the 21). */
+function goToColour(key) {
+  if (bun.look !== 'retro' && themeEd.mode === 'simple' && !SIMPLE.some(([k]) => k === key)) themeEd.mode = 'all';
+  bun.tab = 'colours';
+  render();
+  const sw = document.querySelector(`[data-bc-sw="${key}"]`);
+  if (!sw) return;
+  sw.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  sw.classList.remove('flash');
+  void sw.offsetWidth;
+  sw.classList.add('flash');
+}
+let keysWired = false;
 
 export function setupBundle() {
   const ed = document.getElementById('bc-ed');
@@ -439,9 +578,12 @@ export function setupBundle() {
       return;
     }
     const L = layEd, col = shownColors(), sel = bun.layout === 'own' ? L.sel : -1;
-    if (L.screen === 'np') drawLayout(cv, L.els, col, sel, undefined, L.header);
-    else if (isOther(L.screen)) drawScreen(cv, L.screen, L[L.screen], L.header, L.list, col, sel);
-    else drawList(cv, L.list, L.header, col, L.screen === 'list' ? sel : -1);
+    const paint = () => {
+      if (L.screen === 'np') drawLayout(cv, L.els, col, sel, undefined, L.header);
+      else if (isOther(L.screen)) drawScreen(cv, L.screen, L[L.screen], L.header, L.list, col, sel);
+      else drawList(cv, L.list, L.header, col, L.screen === 'list' ? sel : -1);
+    };
+    if (spotsOn()) placeSpots(watchDraw(cv, paint)); else paint();
   };
   const lintNow = () => {                                 // (the badge, the issues and the readability, without a render)
     const L = lint();
@@ -455,9 +597,53 @@ export function setupBundle() {
       tmp.innerHTML = stepColours();
       rd.innerHTML = tmp.querySelector('#bc-readable').innerHTML;
     }
-    saveDraft();
+    saveDraft(true);
   };
   draw();
+  histButtons();
+
+  // undo, redo, reset (also Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y outside text boxes)
+  $('bc-undo')?.addEventListener('click', () => undo(-1));
+  $('bc-redo')?.addEventListener('click', () => undo(1));
+  $('bc-reset')?.addEventListener('click', resetBundle);
+  if (!keysWired) {
+    keysWired = true;
+    document.addEventListener('keydown', (ev) => {
+      if (!document.getElementById('bc-ed') || !(ev.ctrlKey || ev.metaKey)) return;
+      const t = ev.target, typing = t && (t.isContentEditable || (t.tagName === 'INPUT' && !['color', 'checkbox', 'radio', 'range'].includes(t.type)) || t.tagName === 'TEXTAREA');
+      if (typing) return;
+      const k = ev.key.toLowerCase();
+      if (k === 'z' || k === 'y') { ev.preventDefault(); undo(k === 'y' || ev.shiftKey ? 1 : -1); }
+    });
+  }
+
+  // the sample cover, and the numbered spots
+  for (const b of ed.querySelectorAll('[data-bc-cover]')) {
+    b.addEventListener('click', () => {
+      if (b.dataset.bcCover === 'mine') return $('bc-cover-file').click();
+      setCover(b.dataset.bcCover);
+      try { localStorage.setItem('gilbs-land.cover', b.dataset.bcCover); } catch { /* (none) */ }
+      render();
+    });
+  }
+  $('bc-cover-file')?.addEventListener('change', async (ev) => {
+    const f = ev.target.files?.[0];
+    if (!f) return;
+    try {
+      const img = await createImageBitmap(f), s = Math.min(img.width, img.height);
+      const c = document.createElement('canvas');
+      c.width = c.height = 224;
+      c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 224, 224);
+      setCover('mine', c);                               // (only in this page: never saved or shared)
+      render();
+    } catch { status('That picture couldn’t be read.'); }
+  });
+  $('bc-nums')?.addEventListener('change', (ev) => {
+    showNums = ev.target.checked;
+    try { localStorage.setItem('gilbs-land.nums', showNums ? '1' : '0'); } catch { /* (none) */ }
+    render();
+  });
+  $('bc-spots')?.addEventListener('click', (ev) => { const b = ev.target.closest('[data-bc-spot]'); if (b) goToColour(b.dataset.bcSpot); });
   if (cv && bun.layout === 'own') wireLayout(cv, () => { draw(); }, status);
   for (const b of document.querySelectorAll('[data-bc-screen]')) {
     b.addEventListener('click', () => { bun.screen = b.dataset.bcScreen; layEd.sel = -1; render(); });

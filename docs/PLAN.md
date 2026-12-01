@@ -44,6 +44,11 @@ sessions.
   Tested with signed fake interactions (`test/server.test.js`), then live by the user 2026-12-01: works.
   The bot is its own Discord app (its token, public key and Interactions Endpoint URL); sign-in uses the first.
 - Every phase is built.
+- Editor polish 2026-12-01 (ideas from Podium's theme editor): numbered spots on the preview, one per colour on
+  the screen (found by watching the preview draw), click one for its swatch (numbered the same); Undo / Redo
+  (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y; a colour drag is one step) and Reset to the starting point (the name stays);
+  sample covers drawn on the site (Stripes, Sunset, Night, Ocean) or the user's own picture (never saved or
+  shared: the upload's preview uses a drawn one).
 
 **The name:** the site is **GILB's Land**. GitHub repo names can't hold an apostrophe or a space, so
 the repo is **AlanRSV/gilbs-land**, with "GILB's Land" as the site title.
