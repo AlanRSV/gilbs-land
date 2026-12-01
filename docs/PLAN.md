@@ -21,7 +21,12 @@ sessions.
   **Tested on the user's 8 GB player 2026-12-01: it works** (the bundle saved, the player switched to it).
 - Phase 2 done 2026-12-01: Echo Library's theme and layout editors, modules, tests and its copy of this
   plan removed; its Themes page and start button link here; the GILB download site links here too.
-- Next: phase 4 (the gallery), phase 5 (uploads), phase 7 (How to share), phase 5b (optional).
+- Phase 4 built 2026-12-01 (`src/galleryPage.js`, `src/install.js`): the nine starters as cards in their own colours
+  and layout (drawn as they scroll into view), filters (Look, dark/light, starters/uploads/own layout), search,
+  sort, a detail view (every screen, the colour check, the files), Add to player (/ "Use on my player" for a
+  starter: only LOOK.TXT), Download, Remix (into the editor). `/api/bundles` answers [] (MOCK_BUNDLES=a JSON
+  file for testing: `test/fixtures/bundles.json`). Tested in Chrome with a stand-in player.
+- Next: phase 5 (uploads), phase 7 (How to share), phase 5b (optional).
 
 **The name:** the site is **GILB's Land**. GitHub repo names can't hold an apostrophe or a space, so
 the repo is **AlanRSV/gilbs-land**, with "GILB's Land" as the site title.

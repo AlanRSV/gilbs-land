@@ -15,7 +15,8 @@ import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, draw
 import { themeEd, layEd, layoutParts, layoutProps, layoutUnder, wireLayout, isOther, layFile, pictureBlock, setupPicture,
   SIMPLE, pick4 } from './editor.js';
 import { lintBundle } from './gallerylint.js';
-import { installPlan, themeDirOf, downloadNames, FOLDER_MAX, lookFileText, LOOK_DIR, LOOK_FILE } from './gallery.js';
+import { themeDirOf, downloadNames, FOLDER_MAX } from './gallery.js';
+import { installBundle } from './install.js';
 
 const DRAFT_KEY = 'gilbs-land.draft';
 const lookName = (look) => (look === 'retro' ? 'Retro' : 'Modern');
@@ -80,6 +81,39 @@ export function startFromStarter(look, name) {
   bun.theme = 'own';
   useBuiltinLayout();
   bun.name = `${name} copy`.replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 23);
+}
+
+/** A gallery bundle into the editor (the gallery's Remix): its colours (or built-in theme) and layout (or
+ *  Built-in), named "<name> remix", on the Colours step. b: galleryPage.js's shape. */
+export function remixFrom(b) {
+  if (b.starter) {
+    startFromStarter(b.look, b.themeBuiltin);
+    bun.from = `s:${b.look}:${b.themeBuiltin}`;
+  } else {
+    bun.look = b.look;
+    if (b.themeText != null) {
+      bun.theme = 'own';
+      if (b.look === 'retro') ({ colors: themeEd.retro.c, extra: themeEd.retro.extra } = parseRetroFile(b.themeText));
+      else { themeEd.colors = parseThemeFile(b.themeText).colors; themeEd.base = pick4(themeEd.colors); }
+    } else {
+      bun.theme = 'builtin';
+      bun.themeBuiltin = b.themeBuiltin;
+    }
+    if (b.layoutText != null) {
+      Object.assign(layEd, layoutParts(b.layoutText, lookName(b.look)));
+      bun.layout = 'own';
+    } else {
+      bun.layout = 'builtin';
+      useBuiltinLayout();
+    }
+    bun.from = '';
+  }
+  bun.name = `${b.name} remix`.slice(0, 23).trim();
+  bun.tab = 'colours';
+  bun.screen = 'np';
+  bun.status = '';
+  bun.full = null;
+  layEd.sel = -1;
 }
 
 // ---- the draft, kept in this browser ----
@@ -537,46 +571,22 @@ export function setupBundle() {
     if (L.errors.length) return status(`Fix this first: ${L.errors[0].msg}`);
     if (!(await needWrite())) return;
     try {
-      const dirs = [...(bun.theme === 'own' ? [themeDirOf(bun.look)] : []), ...(bun.layout === 'own' ? [LAYOUT_DIR] : [])];
-      const onPlayer = {};
-      for (const dir of dirs) {                           // (each folder's files; the text of the one of this name)
-        const list = await listTxt(state.root, dir);
-        const same = list.find((p) => p.name.toLowerCase() === bun.name.toLowerCase());
-        if (same) same.text = await readTextFile(await getDir(state.root, dir), same.file);
-        onPlayer[dir] = list;
-      }
-      const plan = installPlan({ name: bun.name, look: bun.look, themeText: themeText(), layoutText: layoutText() }, onPlayer);
-      if (plan.full.length) {
-        bun.full = plan.full[0];
+      // (src/install.js: both files decided first, written, then GILB/LOOK.TXT; the gallery uses it too)
+      const r = await installBundle(state.root, { name: bun.name, look: bun.look, themeText: themeText(),
+        layoutText: layoutText(), selectTheme: bun.theme === 'builtin' ? builtinName() : bun.name, select: bun.useLayout },
+      async (dirs) => bun.from === 'p:' + bun.name || confirm(`“${bun.name}” is already on the player (${dirs.join(' and ')}). Replace it?`));
+      if (r.full) {
+        bun.full = r.full;
         bun.status = '';
         return render();
       }
       bun.full = null;
-      if (plan.replace.length && bun.from !== 'p:' + bun.name &&
-          !confirm(`“${bun.name}” is already on the player (${plan.replace.join(' and ')}). Replace it?`)) return;
-      for (const w of plan.writes) {
-        const d = await getDir(state.root, w.dir, true);
-        if (w.remove) await d.removeEntry(w.remove);
-        await writeFileData(await d.getFileHandle(w.file, { create: true }), w.text);
-      }
-      let picked = '';
-      if (bun.useLayout) {
-        // GILB/LOOK.TXT: the Look, the theme and the layout to switch to. The player applies it once the USB
-        // session ends and deletes it (GILB 2026-12-01 on); GILB.CFG itself is off limits to a web page
-        // (Chrome refuses the name). Its own try: the bundle's files are saved whatever happens here.
-        try {
-          const text = lookFileText({ look: bun.look, theme: bun.theme === 'builtin' ? builtinName() : bun.name,
-            layout: bun.layout === 'own' ? bun.name : null });
-          await writeFileData(await (await getDir(state.root, LOOK_DIR, true)).getFileHandle(LOOK_FILE, { create: true }), text);
-          picked = ' The player switches to it after you eject.';
-        } catch (err) {
-          if (lostPlayer(err)) return;
-          picked = ` It couldn’t be set to switch by itself (${err.message}): pick it in Settings › Display › Look.`;
-        }
-      }
+      if (r.cancelled) return;
+      const picked = r.switched ? ' The player switches to it after you eject.'
+        : r.switchError ? ` It couldn’t be set to switch by itself (${r.switchError.message}): pick it in Settings › Display › Look.` : '';
       bun.from = 'p:' + bun.name;
       bun.scannedFor = null;
-      bun.status = `✓ Saved${plan.writes.length ? '' : ' (no change: the player has these files)'}.${picked} Now eject and follow the steps below.`;
+      bun.status = `✓ Saved${r.wrote ? '' : ' (no change: the player has these files)'}.${picked} Now eject and follow the steps below.`;
     } catch (err) {
       return lostPlayer(err) || status(`Couldn’t save it: ${err.message}`);
     }

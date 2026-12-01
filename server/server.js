@@ -38,6 +38,14 @@ export function handler(req, res) {
   const url = new URL(req.url, 'http://x');
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', 'text/plain', { Allow: 'GET, HEAD' });
   if (url.pathname === '/healthz') return send(res, 200, 'ok', 'text/plain');
+  // The gallery's uploaded bundles (docs/PLAN.md 7.3): none until phase 5's uploads; the starters are part of
+  // the site. Same shape then: [{ id, name, look, theme, layout, about, author, ... status: 'live' }].
+  if (url.pathname === '/api/bundles') {
+    const mock = process.env.MOCK_BUNDLES;               // (testing: a JSON file of bundles in their place)
+    let body = '[]';
+    if (mock) try { body = fs.readFileSync(mock, 'utf8'); } catch { /* (no file: none) */ }
+    return send(res, 200, body, TYPES['.json'], { 'Cache-Control': 'no-cache' });
+  }
   const file = url.pathname === '/' ? null : fileFor(url.pathname);
   const target = file || path.join(DIST, 'index.html');       // (one page: any other path gets it)
   fs.readFile(target, (err, data) => {

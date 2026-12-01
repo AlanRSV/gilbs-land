@@ -1,8 +1,11 @@
-// GILB's Land: the page (docs/PLAN.md). The bundle editor (phase 3: a theme and its layout together), with
-// the player opened here to save, list and delete files.
+// GILB's Land: the page (docs/PLAN.md). Two views: Create, the bundle editor (phase 3: a theme and its layout
+// together), and Gallery (#gallery, phase 4); the player opened here to save, list and delete files.
 import { state, esc, setRender, toast } from './app.js';
 import { canOpenFolders, pickPlayer, isGilbPlayer } from './player.js';
 import { bun, renderBundle, setupBundle, loadDraft, startFromStarter } from './bundle.js';
+import { renderGallery, setupGallery } from './galleryPage.js';
+
+const page = () => (location.hash === '#gallery' ? 'gallery' : 'create');
 
 const app = document.getElementById('app');
 
@@ -42,21 +45,23 @@ function render() {
     <header class="topbar"><div class="topbar-in">
       <div class="brand"><span class="logo">${LOGO}</span>GILB’s Land</div>
       <nav class="nav" aria-label="Sections">
-        <span aria-current="page">Create</span>
-        <span class="soon" title="Coming soon">Gallery<small>soon</small></span>
+        <a href="#create" ${page() === 'create' ? 'aria-current="page"' : ''}>Create</a>
+        <a href="#gallery" ${page() === 'gallery' ? 'aria-current="page"' : ''}>Gallery</a>
       </nav>
       <span class="spacer"></span>
       ${playerBox()}
     </div></header>
     <main class="page">
       ${notice()}
-      ${renderBundle()}
+      ${page() === 'gallery' ? renderGallery() : renderBundle()}
       <p class="foot">Themes and layouts for <b>GILB</b>, the firmware for the SNOWSKY Echo Mini. Made in your browser; nothing is
         uploaded. Covers, tags and playlists: <a href="${ECHO_LIBRARY}" target="_blank" rel="noopener">Echo Library</a>.</p>
     </main>`;
-  setupBundle();
+  if (page() === 'gallery') setupGallery();
+  else setupBundle();
 }
 setRender(render);
+window.addEventListener('hashchange', () => { render(); window.scrollTo({ top: 0 }); });
 
 app.addEventListener('click', async (e) => {
   const el = e.target.closest('button[data-action]');

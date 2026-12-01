@@ -17,8 +17,11 @@ Every preview shows the colours the player's 16-bit screen really shows. The fil
 player reads them (a comment after a value, for example, makes the player skip that line, and the
 site does the same).
 
-Coming next (see [docs/PLAN.md](docs/PLAN.md)): a gallery of bundles starting with GILB's built-in themes,
-and uploads for members of the GILB Testers Discord.
+The **Gallery** shows every bundle in its own colours and layout (GILB's built-in themes as starters; uploads
+later): filters, search, a detail view of every screen, Add to player, Download and Remix.
+
+Coming next (see [docs/PLAN.md](docs/PLAN.md)):
+uploads for members of the GILB Testers Discord.
 
 ## Develop
 
@@ -46,7 +49,9 @@ The built-in themes and layouts come from the firmware: with a GILB checkout nex
 | `src/gallerylint.js` | the strict checks for shared files (editor, server, tests) |
 | `src/bundle.js` | the bundle editor: name, Look, colours, layout, save, download |
 | `src/editor.js` | the editors' shared parts: colour state, colours from a picture, the layout panel and canvas |
-| `src/gallery.js` | installing a bundle: what to write, and the GILB.CFG edit that selects its layout |
+| `src/gallery.js` | installing a bundle: what to write, and GILB/LOOK.TXT (the player switches to it) |
+| `src/install.js` | installing a bundle on the open player (the editor and the gallery) |
+| `src/galleryPage.js` | the Gallery: cards, filters, the detail view, Add to player, Remix |
 | `src/player.js` | opening the player and writing to it |
 | `server/server.js` | the server (static files now; uploads later) |
 | `scripts/export-builtins.mjs` | the built-ins from the firmware source |

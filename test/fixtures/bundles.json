@@ -1,0 +1,10 @@
+[
+  { "id": "k3x9q2", "name": "Pinkie Pie", "look": "modern", "status": "live", "added": "2026-12-01T10:00:00Z",
+    "author": { "name": "Nya" }, "about": "Bright pink with a big centred cover.", "tags": ["pink"],
+    "theme": { "text": "background=#2A0E2E\r\nheader_bg=#2A0E2E\r\nsurface=#3A1A40\r\ntext=#FFE3F1\r\ntext_dim=#C99AB8\r\naccent=#FF6FAE\r\nbar_fill=#FF6FAE\r\nbar_track=#4A2A50\r\nsel_bg=#7A2E6E\r\n" },
+    "layout": { "text": "[np]\r\ncover 104 22 112 noart=hue pause=1\r\ntext 8 158 304 field=title font=t17 align=c\r\nbar 40 140 240 3 kind=progress style=line\r\n" } },
+  { "id": "r7m2p1", "name": "Glow", "look": "retro", "status": "live", "added": "2026-12-01T11:00:00Z",
+    "author": { "name": "aranrv" }, "about": "A green backlit LCD.", "tags": [],
+    "theme": { "text": "glass=#1B2A1B\r\nink=#9CFF8A\r\nhighlight=#3E7A34\r\n" }, "layout": { "builtin": true } },
+  { "id": "x0hide", "name": "Pending one", "look": "modern", "status": "pending", "theme": { "builtin": "Classic" }, "layout": { "text": "[np]\r\nbox 0 0 10 10\r\n" } }
+]
