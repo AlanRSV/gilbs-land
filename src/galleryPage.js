@@ -121,7 +121,7 @@ function renderGrid() {
         <span class="gal-tags">${badges(b)}</span>
       </button>`).join('')}</div>`
     : `<div class="card empty-gal">${gal.kind === 'uploads' && !gal.items.some((b) => !b.starter)
-      ? 'No uploads yet: sharing opens soon, for members of the GILB Testers Discord.' : 'Nothing matches: try other filters.'}</div>`}`;
+      ? 'No uploads yet. Be the first: <a href="#how-to-share">How to share</a>.' : 'Nothing matches: try other filters.'}</div>`}`;
 }
 
 function renderDetail(b) {
@@ -164,7 +164,10 @@ function renderDetail(b) {
 
 export function renderGallery() {
   const b = gal.open && gal.items.find((x) => x.id === gal.open);
-  return b ? renderDetail(b) : renderGrid();
+  if (b) return renderDetail(b);
+  const note = gal.loaded === 'failed' ? '<div class="warn">Couldn’t load the uploads (the server didn’t answer): only the starters are shown. Reload to try again.</div>'
+    : gal.open && gal.loaded ? '<div class="warn">That bundle isn’t in the Gallery: it may have been taken down, or not approved yet.</div>' : '';
+  return note + renderGrid();
 }
 
 // ---- events ----
@@ -172,11 +175,11 @@ let io = null;
 export function setupGallery() {
   if (!gal.fetched) {                                     // (uploads: from the server; none before phase 5)
     gal.fetched = true;
-    fetch('/api/bundles').then((r) => (r.ok ? r.json() : [])).then((list) => {
-      if (!Array.isArray(list) || !list.length) return;
-      gal.items = [...starters.map(fromStarter), ...list.filter((u) => u.status === 'live').map(fromUpload)];
+    fetch('/api/bundles').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((list) => {
+      gal.loaded = true;
+      if (Array.isArray(list) && list.length) gal.items = [...starters.map(fromStarter), ...list.filter((u) => u.status === 'live').map(fromUpload)];
       render();
-    }).catch(() => { /* (offline, or the dev server: the starters alone) */ });
+    }).catch(() => { gal.loaded = 'failed'; render(); });   // (offline, or the dev server: the starters alone)
   }
   const $ = (id) => document.getElementById(id);
   const b = gal.open && gal.items.find((x) => x.id === gal.open);

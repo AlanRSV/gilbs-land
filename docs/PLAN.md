@@ -33,7 +33,10 @@ sessions.
   (approve, reject, remove, export), #gallery-queue and #theme-gallery webhooks, files on the /data volume.
   Tested end to end against a stand-in Discord (`test/server.test.js` and in Chrome). Not yet with real
   Discord on the live site.
-- Next: phase 7 (How to share), phase 5b (optional).
+- Phase 7 built 2026-12-01 (`src/howto.js`, `#how-to-share`, in the top bar and the Share box): the steps,
+  what gets approved, the licence, the rules for hand-made files, what the site keeps. The Gallery says
+  when the uploads didn't load, when a linked bundle isn't there, and links the page when there are none.
+- Next: phase 5b (optional).
 
 **The name:** the site is **GILB's Land**. GitHub repo names can't hold an apostrophe or a space, so
 the repo is **AlanRSV/gilbs-land**, with "GILB's Land" as the site title.

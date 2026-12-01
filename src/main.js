@@ -5,9 +5,11 @@ import { canOpenFolders, pickPlayer, isGilbPlayer } from './player.js';
 import { bun, renderBundle, setupBundle, loadDraft, startFromStarter } from './bundle.js';
 import { renderGallery, setupGallery, gal } from './galleryPage.js';
 import { acct, loadMe, accountBox, signOut, renderMine, setupMine } from './account.js';
+import { renderHowto } from './howto.js';
 
-// #create, #gallery, #gallery/<id> (one bundle: the Discord posts link there), #mine (My uploads)
-const page = () => (location.hash.startsWith('#gallery') ? 'gallery' : location.hash === '#mine' ? 'mine' : 'create');
+// #create, #gallery, #gallery/<id> (one bundle: the Discord posts link there), #mine (My uploads), #how-to-share
+const page = () => (location.hash.startsWith('#gallery') ? 'gallery' : location.hash === '#mine' ? 'mine'
+  : location.hash === '#how-to-share' ? 'howto' : 'create');
 function followHash() {
   const m = location.hash.match(/^#gallery\/([a-z0-9-]+)$/);
   if (m) { gal.open = m[1]; gal.screen = 'np'; }
@@ -55,6 +57,7 @@ function render() {
         <a href="#create" ${page() === 'create' ? 'aria-current="page"' : ''}>Create</a>
         <a href="#gallery" ${page() === 'gallery' ? 'aria-current="page"' : ''}>Gallery</a>
         ${acct.me?.signedIn ? `<a href="#mine" ${page() === 'mine' ? 'aria-current="page"' : ''}>My uploads</a>` : ''}
+        <a href="#how-to-share" ${page() === 'howto' ? 'aria-current="page"' : ''}>How to share</a>
       </nav>
       <span class="spacer"></span>
       ${accountBox()}
@@ -62,12 +65,13 @@ function render() {
     </div></header>
     <main class="page">
       ${notice()}
-      ${page() === 'gallery' ? renderGallery() : page() === 'mine' ? renderMine() : renderBundle()}
+      ${page() === 'gallery' ? renderGallery() : page() === 'mine' ? renderMine() : page() === 'howto' ? renderHowto() : renderBundle()}
       <p class="foot">Themes and layouts for <b>GILB</b>, the firmware for the SNOWSKY Echo Mini. Made in your browser; nothing is
         uploaded unless you share it. Covers, tags and playlists: <a href="${ECHO_LIBRARY}" target="_blank" rel="noopener">Echo Library</a>.</p>
     </main>`;
   if (page() === 'gallery') setupGallery();
   else if (page() === 'mine') setupMine();
+  else if (page() === 'howto') { /* (links only) */ }
   else setupBundle();
 }
 setRender(render);

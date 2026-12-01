@@ -49,7 +49,7 @@ export async function signOut() {
 export function shareHtml(b) {
   const m = acct.me;
   if (!m) return '';
-  const head = '<h3>Share in the Gallery</h3>';
+  const head = '<h3>Share in the Gallery <a class="faint small-link" href="#how-to-share">How to share</a></h3>';
   if (!m.signedIn) {
     return m.signinReady ? `<div class="sub-card">${head}<p class="hint">Share it with everyone: sign in with Discord (members of the GILB
       Testers server). You approve nothing here: GILB's team checks each upload before it's listed.</p>

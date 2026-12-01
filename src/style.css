@@ -272,3 +272,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 @media (max-width: 640px) { .acct { order: 2; } }
 a.btn { text-decoration: none; }
 .mine-info > .tag, .mine-info b { align-self: flex-start; }
+
+/* How to share */
+.howto { max-width: 760px; display: grid; gap: 16px; }
+.howto .lead { margin: 0; }
+.howto h2 { margin: 0 0 10px; font-size: 17px; }
+.howto ol, .howto ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.5; }
+.howto p { line-height: 1.5; }
+.howto .hint { margin: 12px 0 0; }
+.howto a, .empty-gal a { color: var(--text); }
+.small-link { font-size: 12px; font-weight: 400; margin-left: 8px; text-transform: none; letter-spacing: normal; }

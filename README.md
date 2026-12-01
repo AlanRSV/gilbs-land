@@ -24,7 +24,8 @@ approved uploads): filters, search, a detail view of every screen, Add to player
 Finish step (2 at a time; the "Theme maker" role has no cap). Each upload waits for approval on `/admin`;
 an approved one shows in the Gallery and is posted to #theme-gallery. **My uploads** lists yours.
 
-Coming next (see [docs/PLAN.md](docs/PLAN.md)): a "How to share" page.
+**How to share** (`#how-to-share`) is the guide for theme makers. Possible next (see [docs/PLAN.md](docs/PLAN.md)):
+Approve and Reject buttons in Discord.
 
 ## Server settings (Railway variables)
 
@@ -72,6 +73,7 @@ The built-in themes and layouts come from the firmware: with a GILB checkout nex
 | `src/galleryPage.js` | the Gallery: cards, filters, the detail view, Add to player, Remix |
 | `src/player.js` | opening the player and writing to it |
 | `src/account.js` | sign-in, sharing from the editor, My uploads, Report |
+| `src/howto.js` | the How to share page |
 | `server/server.js` | starts the server |
 | `server/app.js` | the routes: bundles, sign-in, uploads, reports, `/admin` |
 | `server/store.js`, `server/discord.js` | uploads on the volume; Discord sign-in, membership and webhooks |
