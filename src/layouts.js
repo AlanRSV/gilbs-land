@@ -58,7 +58,7 @@ const NUMS = {
   slider: { text: 3, box: 4, frame: 4, bar: 4, icon: 2 },
   info: { text: 3, box: 4, frame: 4, bar: 4, icon: 2 },
 };
-for (const id of ['lyrics', 'next', 'spectrum', 'eq', 'rename']) NUMS[id] = NUMS.info;
+for (const id of ['lyrics', 'next', 'spectrum', 'eq', 'rename', 'idle']) NUMS[id] = NUMS.info;
 // the other screens (phase 3): each one's section, its name, the words it has
 export const SCREENS = [
   ['question', 'Question', [['line1', 'Question'], ['line2', 'Its second line']]],
@@ -71,6 +71,8 @@ export const SCREENS = [
   ['spectrum', 'Spectrum', [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album']]],
   ['eq', 'EQ editor', [['band', 'The band and its gain']]],
   ['rename', 'Name entry', [['entry', 'The name so far'], ['letter', 'A letter (at=: from the chosen one)'], ['hint', 'The keys']]],
+  ['idle', 'Idle screen', [['clock', 'The time'], ['date', 'The date'], ['battery', 'Battery %'], ['song', 'Last song · artist'],
+    ['title', 'Last song'], ['artist', 'Its artist']]],
 ];
 export const SCREEN_KINDS = ['text', 'box', 'frame', 'bar', 'icon'];
 export const LSCR_MAX = 16;
@@ -122,7 +124,7 @@ const stripComment = (raw) => raw.replace(/(^|\s)#(?=(?:[^"]*"[^"]*")*[^"]*$).*$
  * has none (the Look's built-in then). Lines the player would skip are skipped. */
 export function parseSections(text) {
   const out = { np: null, list: null, header: null, question: null, slider: null, info: null, lyrics: null, next: null,
-    spectrum: null, eq: null, rename: null };
+    spectrum: null, eq: null, rename: null, idle: null };
   let sec = null;
   for (const raw of String(text).split(/\r?\n/)) {
     const line = stripComment(raw);
@@ -187,7 +189,7 @@ export function layoutFileText(name, lay) {
   if (L.question) lines.push('[question]', ...L.question.map(lineOf));
   if (L.slider) lines.push('[slider]', ...L.slider.map(lineOf));
   if (L.info) lines.push('[info]', `row ${L.info.row}`, ...L.info.els.map(lineOf));
-  for (const id of ['lyrics', 'next', 'spectrum', 'eq', 'rename']) if (L[id]) lines.push(`[${id}]`, ...L[id].map(lineOf));
+  for (const id of ['lyrics', 'next', 'spectrum', 'eq', 'rename', 'idle']) if (L[id]) lines.push(`[${id}]`, ...L[id].map(lineOf));
   return lines.join('\r\n') + '\r\n';
 }
 
@@ -614,7 +616,12 @@ export const SCREEN_SAMPLE = {
   spectrum: { title: '1 / 3', np: true, bars: [30, 62, 80, 66, 22, 10, 6, 0, 8, 12, 4, 0, 0, 16, 12, 6, 0, 0, 0, 3, 0, 0, 5, 2] },
   eq: { title: 'Custom EQ', gains: [3, -1, 0, 2, 4, 1, 0, -2, -3, 1], band: 1 },
   rename: { title: 'Rename playlist' },
+  idle: { full: true, v: 87, lo: 0, hi: 100 },     // (no header: the whole screen; the battery bar's level)
 };
+
+// ---- the idle screen's photo (the bundle's GILB/PHOTOS/<name>.RGB): a 320 x 170 canvas, or null ----
+const idle = { photo: null };
+export function setIdlePhoto(cv) { idle.photo = cv || null; }
 const px = (e) => e.font === 'px';
 
 // a screen's words for an element (as the player's own: ui/np_extra.c, ui/eq_page.c, ui/lib_ui.c)
@@ -635,6 +642,9 @@ function screenWords(id, e) {
       const S = SCREEN_SAMPLE.eq, gn = S.gains[S.band];
       return e.field === 'band' ? `${HZ[S.band]} Hz   ${gn > 0 ? '+' : ''}${gn} dB` : '';
     }
+    case 'idle':
+      return { clock: '9:41 PM', date: 'Tuesday 2 December', battery: '87%', title: 'Low Battery', artist: 'The Testers',
+        song: px(e) ? 'Low Battery - The Testers' : 'Low Battery · The Testers' }[e.field] ?? '';
     case 'rename': {
       if (e.field === 'entry') return 'Playlist 1+_';
       if (e.field === 'letter') { const c = LETTERS[(LETTERS.indexOf('+') + at + LETTERS.length) % LETTERS.length]; return c === ' ' ? '·' : c; }
@@ -752,8 +762,13 @@ export function drawScreen(canvas, id, sec, header, list, c, sel = -1) {
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.setTransform(canvas.width / 320, 0, 0, canvas.height / 170, 0, 0);
   const S = SCREEN_SAMPLE[id];
-  drawHeader(g, header, c, S.np ? { np: true, title: S.title, vol: '-12' } : { title: S.title });
-  themeFill(g, c, 'background', 0, 20, 320, 150);
+  if (S.full) {                                   // the idle screen: the whole screen, its photo or the background
+    themeFill(g, c, 'background', 0, 0, 320, 170);
+    if (idle.photo) g.drawImage(idle.photo, 0, 0, 320, 170);
+  } else {
+    drawHeader(g, header, c, S.np ? { np: true, title: S.title, vol: '-12' } : { title: S.title });
+    themeFill(g, c, 'background', 0, 20, 320, 150);
+  }
   const els = id === 'info' ? sec.els : sec;
   if (id === 'question') {
     drawEls(g, els, c, { words: S.words, icon: 'warn', iconC: c.warn, tone: c.warn });
@@ -763,6 +778,8 @@ export function drawScreen(canvas, id, sec, header, list, c, sel = -1) {
     drawEls(g, els, c, { ...S, tone: c.text });
   } else if (id === 'info') {
     S.lines.forEach(([label, value, off], i) => drawEls(g, els, c, { words: { label, value }, tone: off ? c.warn : c.text }, sec.row * i));
+  } else if (S.full) {
+    drawEls(g, els, c, { words: (e) => screenWords(id, e), v: S.v, lo: S.lo, hi: S.hi, icon: 'note', iconC: c.text_dim, tone: c.text });
   } else {
     drawEls(g, els, c, { words: (e) => screenWords(id, e), tone: c.text, y1: S.np ? 137 : 0 });
     if (S.np) {                                   // (Now Playing's band under its views)

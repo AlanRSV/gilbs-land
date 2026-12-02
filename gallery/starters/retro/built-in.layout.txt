@@ -85,3 +85,12 @@ text 210 120 28 field=letter at=2 font=px alt=m13 align=c color=text
 text 242 120 28 field=letter at=3 font=px alt=m13 align=c color=text
 text 274 120 28 field=letter at=4 font=px alt=m13 align=c color=text
 text 0 150 320 field=hint font=s8 align=c color=text
+[idle]
+frame 3 3 314 164 color=text
+bar 282 8 26 11 kind=level style=outline color=text track=text
+box 308 11 2 5 color=text
+text 200 18 80 field=battery font=px align=r
+text 0 96 320 field=clock font=d28 align=c
+text 0 122 320 field=date font=px alt=b13 align=c
+icon 10 147
+text 28 160 284 field=song font=px alt=b13

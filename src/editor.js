@@ -106,7 +106,7 @@ const layEd = {
 function layoutParts(text, base = 'Modern') {
   const f = fullLayout(text, base);
   return { els: f.np, list: f.list, header: f.header, question: f.question, slider: f.slider, info: f.info, lyrics: f.lyrics,
-    next: f.next, spectrum: f.spectrum, eq: f.eq, rename: f.rename };
+    next: f.next, spectrum: f.spectrum, eq: f.eq, rename: f.rename, idle: f.idle };
 }
 const isOther = (s) => LAY_SCREENS.some(([id]) => id === s);   // question, slider, info
 // the elements the screen's canvas edits, and where their y counts from
@@ -115,7 +115,7 @@ const layCur = () => (layEd.screen === 'list' ? { els: layEd.list.els, off: LIST
     : layEd.screen === 'info' ? { els: layEd.info.els, off: 0, row: 0 }
       : isOther(layEd.screen) ? { els: layEd[layEd.screen], off: 0, row: 0 } : { els: [], off: 0, row: 0 });
 const layFile = () => ({ np: layEd.els, list: layEd.list, header: layEd.header, question: layEd.question, slider: layEd.slider, info: layEd.info,
-  lyrics: layEd.lyrics, next: layEd.next, spectrum: layEd.spectrum, eq: layEd.eq, rename: layEd.rename });
+  lyrics: layEd.lyrics, next: layEd.next, spectrum: layEd.spectrum, eq: layEd.eq, rename: layEd.rename, idle: layEd.idle });
 
 const ROW_KIND_NAMES = { select: 'Cursor', mark: 'Mark', label: 'Name', value: 'Value', chev: 'Arrow', scroll: 'Scroll bar', box: 'Box', frame: 'Frame' };
 

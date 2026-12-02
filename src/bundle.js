@@ -19,6 +19,8 @@ import { lintBundle } from './gallerylint.js';
 import { themeDirOf, downloadNames, FOLDER_MAX, fileKind, nameFromFile } from './gallery.js';
 import { installBundle } from './install.js';
 import { shareHtml, setupShare, loadMe } from './account.js';
+import { PHOTO_DIR, PHOTO_FADE, photoFile, renderPhoto, loadPicture } from './photo.js';
+import { setIdlePhoto } from './layouts.js';
 
 const DRAFT_KEY = 'gilbs-land.draft';
 const lookName = (look) => (look === 'retro' ? 'Retro' : 'Modern');
@@ -131,6 +133,47 @@ export function remixFrom(b) {
   bun.full = null;
   layEd.sel = -1;
   markOrigin(b.name);
+}
+
+// ---- the idle screen's photo (photo.js): { src (a JPEG data URL), x, y, fade } or null; kept in this browser
+// on its own (not in Undo's steps); rendered as the player shows it into the preview (layouts.js setIdlePhoto) ----
+const PHOTO_KEY = 'gilbs-land.photo';
+const photo = { p: null, img: null, out: null };
+function photoSave() {
+  try { if (photo.p) localStorage.setItem(PHOTO_KEY, JSON.stringify(photo.p)); else localStorage.removeItem(PHOTO_KEY); }
+  catch { /* (too big for this browser's storage: kept until the page closes) */ }
+}
+function photoRender() {
+  photo.out = photo.p && photo.img?.complete ? renderPhoto(photo.img, photo.p) : null;
+  setIdlePhoto(photo.out?.canvas);
+}
+function photoSet(p) {
+  photo.p = p;
+  if (!p) { photo.img = null; photoRender(); photoSave(); return; }
+  if (!photo.img || photo.img.src !== p.src) {
+    photo.img = new Image();
+    photo.img.onload = () => { photoRender(); render(); };
+    photo.img.src = p.src;
+  }
+  photoRender();
+  photoSave();
+}
+try { const p = JSON.parse(localStorage.getItem(PHOTO_KEY) || 'null'); if (p?.src) photoSet(p); } catch { /* (none) */ }
+/** The photo's file name on the player: the name of the theme the player will show (the bundle's own, or the built-in). */
+const photoName = () => photoFile(bun.theme === 'builtin' ? builtinName() : bun.name);
+
+function photoBlock() {
+  const p = photo.p, pct = (v) => Math.round(v * 100);
+  return `<div class="group-title">Idle screen photo</div>
+    <p class="hint">Shown behind the clock while nothing plays (GILB newer than v2026.12.01), faded so the time stays readable.
+      Saved with the bundle as <span class="mono">${esc(PHOTO_DIR)}/${esc(photoName())}</span>.</p>
+    <div class="row"><button type="button" class="btn small" id="bc-photo-btn">${p ? 'Another photo…' : 'Choose a photo…'}</button>
+      <input type="file" id="bc-photo" accept="image/*" hidden>
+      ${p ? '<button type="button" class="btn small ghost" id="bc-photo-rm">Remove</button>' : ''}</div>
+    ${p ? `<label class="field">Fade <span class="faint">${pct(p.fade)}%</span>
+        <input type="range" id="bc-photo-fade" min="0" max="0.8" step="0.05" value="${p.fade}"></label>
+      <label class="field">Left – right <input type="range" id="bc-photo-x" min="0" max="1" step="0.01" value="${p.x}"></label>
+      <label class="field">Up – down <input type="range" id="bc-photo-y" min="0" max="1" step="0.01" value="${p.y}"></label>` : ''}`;
 }
 
 // ---- the draft, kept in this browser; and Undo / Redo (the same snapshot) ----
@@ -297,7 +340,8 @@ function stepColours() {
       ${pictureBlock('bc', 'retro')}
       <div class="swatches">${RETRO_KEYS.map((k) => swatch('data-bc-retro', k.key, r.c[k.key], k.label, k.hint)).join('')}</div>
       ${Object.keys(r.extra).length ? `<p class="hint">Also in the file it came from: ${Object.keys(r.extra).map(esc).join(', ')} (kept; the gallery takes glass, ink and highlight only).</p>` : ''}
-      ${readable}`;
+      ${readable}
+      ${photoBlock()}`;
   }
   const t = themeEd;
   const groups = [...new Set(TOKENS.map((x) => x.group))];
@@ -327,7 +371,8 @@ function stepColours() {
     ${pictureBlock('bc', 'modern')}
     ${controls}
     ${grads}
-    ${readable}`;
+    ${readable}
+    ${photoBlock()}`;
 }
 
 function stepLayout() {
@@ -787,6 +832,27 @@ export function setupBundle() {
       render();
     });
   }
+  $('bc-photo-btn')?.addEventListener('click', () => $('bc-photo').click());
+  $('bc-photo')?.addEventListener('change', async (ev) => {
+    const f = ev.target.files?.[0];
+    if (!f) return;
+    try {
+      photoSet({ src: await loadPicture(f), x: 0.5, y: 0.5, fade: photo.p?.fade ?? PHOTO_FADE });
+      bun.screen = 'idle';                              // (where it shows)
+      render();
+    } catch { status('That picture couldn’t be read.'); }
+  });
+  $('bc-photo-rm')?.addEventListener('click', () => { photoSet(null); render(); });
+  for (const [id, k] of [['bc-photo-fade', 'fade'], ['bc-photo-x', 'x'], ['bc-photo-y', 'y']]) {
+    $(id)?.addEventListener('input', (ev) => {
+      photo.p = { ...photo.p, [k]: +ev.target.value };
+      photoRender();
+      draw();
+      const lbl = ev.target.closest('label')?.querySelector('.faint');
+      if (k === 'fade' && lbl) lbl.textContent = `${Math.round(photo.p.fade * 100)}%`;
+    });
+    $(id)?.addEventListener('change', photoSave);
+  }
   for (const b of ed.querySelectorAll('[data-bc-selstyle]')) {
     b.addEventListener('click', () => {
       const v = b.dataset.bcSelstyle, c = themeEd.colors;
@@ -873,6 +939,17 @@ export function setupBundle() {
       downloadText(`${bun.name}.txt`, l);
       status(`Downloaded ${bun.name}.txt. Copy it to ${LAYOUT_DIR} on the player.`);
     } else status('Nothing to download: pick your own colours or your own layout.');
+    if (photo.out) {
+      setTimeout(() => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([photo.out.bytes], { type: 'application/octet-stream' }));
+        a.download = photoName();
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }, 600);
+      bun.status += ` And ${photoName()}: copy it to ${PHOTO_DIR}.`;
+      status(bun.status);
+    }
   });
   $('bc-save')?.addEventListener('click', async () => {
     const L = lint();
@@ -881,7 +958,8 @@ export function setupBundle() {
     try {
       // (src/install.js: both files decided first, written, then GILB/LOOK.TXT; the gallery uses it too)
       const r = await installBundle(state.root, { name: bun.name, look: bun.look, themeText: themeText(),
-        layoutText: layoutText(), selectTheme: bun.theme === 'builtin' ? builtinName() : bun.name, select: bun.useLayout },
+        layoutText: layoutText(), selectTheme: bun.theme === 'builtin' ? builtinName() : bun.name, select: bun.useLayout,
+        photo: photo.out?.bytes || null, photoFile: photoName() },
       async (dirs) => bun.from === 'p:' + bun.name || confirm(`“${bun.name}” is already on the player (${dirs.join(' and ')}). Replace it?`));
       if (r.full) {
         bun.full = r.full;

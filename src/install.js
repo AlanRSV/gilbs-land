@@ -4,10 +4,12 @@
 import { getDir, listTxt, readTextFile, writeFileData } from './player.js';
 import { installPlan, themeDirOf, lookFileText, LOOK_DIR, LOOK_FILE } from './gallery.js';
 import { LAYOUT_DIR } from './layouts.js';
+import { PHOTO_DIR } from './photo.js';
 
 /**
  * b: { name, look, themeText (null: a built-in theme), layoutText (null: Built-in), selectTheme (the
- * theme's name for LOOK.TXT: the bundle's, or a built-in's), select (write LOOK.TXT) }.
+ * theme's name for LOOK.TXT: the bundle's, or a built-in's), select (write LOOK.TXT), photo (the idle screen's
+ * .RGB bytes, or null) and photoFile (its name in GILB/PHOTOS) }.
  * askReplace(dirs): true to replace files of that name already there (with other bytes).
  * Returns { full } (a folder is full: nothing written), { cancelled }, or { wrote, switched, switchError }.
  * A dead folder handle (the player went away) throws: the caller says so.
@@ -29,6 +31,9 @@ export async function installBundle(root, b, askReplace) {
     if (w.remove) await d.removeEntry(w.remove);
     await writeFileData(await d.getFileHandle(w.file, { create: true }), w.text);
   }
+  if (b.photo) {                                         // the idle screen's photo (photo.js), named as its theme
+    await writeFileData(await (await getDir(root, PHOTO_DIR, true)).getFileHandle(b.photoFile, { create: true }), b.photo);
+  }
   let switched = false, switchError = null;
   if (b.select) {                                        // (its own try: the files are saved whatever happens here)
     try {
@@ -40,5 +45,5 @@ export async function installBundle(root, b, askReplace) {
       switchError = err;
     }
   }
-  return { wrote: plan.writes.length, switched, switchError };
+  return { wrote: plan.writes.length + (b.photo ? 1 : 0), switched, switchError };
 }
