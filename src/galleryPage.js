@@ -5,8 +5,8 @@
 import { state, esc, render, needWrite, toast } from './app.js';
 import { downloadText } from './player.js';
 import { BUILTINS, RETRO_BUILTINS, parseThemeFile, parseRetroFile, retroDerive, shown, isDark } from './themes.js';
-import { SCREENS as CHECK_SCREENS, RETRO_SCREENS, PREVIEW_W, PREVIEW_H, drawPreview } from './themepreview.js';
-import { BUILTIN_LAYOUTS, fullLayout, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS, setIdlePhoto } from './layouts.js';
+import { PREVIEW_W, PREVIEW_H } from './themepreview.js';
+import { BUILTIN_LAYOUTS, fullLayout, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS, CHECK_SCREENS, setIdlePhoto } from './layouts.js';
 import { photoFromUrl, photoFile } from './photo.js';
 import { downloadNames, themeDirOf } from './gallery.js';
 import { installBundle } from './install.js';
@@ -81,7 +81,7 @@ function drawDetail(cv, b, screen) {
   const v = view(b), p = v.parts;
   if (screen === 'idle') {                          // (its photo behind the clock, when it has one)
     setIdlePhoto(null);
-    photoOf(b).then((ph) => { if (ph && gal.open === b.id && gal.screen === 'idle') { setIdlePhoto(ph.canvas); drawScreen(cv, 'idle', p.idle, p.header, p.list, v.colors, -1); } });
+    photoOf(b).then((ph) => { if (ph && gal.open === b.id && (gal.screen === 'idle' || gal.screen === 'check')) { setIdlePhoto(ph.canvas); drawScreen(cv, 'idle', p.idle, p.header, p.list, v.colors, -1); } });
   }
   if (screen === 'np') drawLayout(cv, p.np, v.colors, -1, undefined, p.header);
   else if (screen === 'list' || screen === 'header') drawList(cv, p.list, p.header, v.colors, -1);
@@ -148,7 +148,6 @@ function renderDetail(b) {
   const canSave = !!state.root && state.fw.id === 'rechord';
   const screens = [['np', 'Now Playing'], ['list', 'Lists'], ...LAY_SCREENS.map(([id, n]) => [id, n]), ['check', 'Colour check']];
   const isCheck = gal.screen === 'check';
-  const checks = b.look === 'retro' ? RETRO_SCREENS : CHECK_SCREENS;
   const file = (label, path, text, builtin) => `<details class="gal-file"><summary>${label}
       ${builtin ? `<span class="faint">the ${lookName(b.look)} look’s built-in</span><span class="tag">already on every player</span>`
         : `<span class="mono faint">${esc(path)}</span>`}</summary><pre class="mono">${esc(text || '(empty)')}</pre></details>`;
@@ -158,8 +157,8 @@ function renderDetail(b) {
       <section class="stage"><div class="stage-card">
         <div class="screens" role="group" aria-label="Screen">${screens.map(([v, n]) =>
           `<button type="button" class="chip" data-gal-screen="${v}" aria-pressed="${gal.screen === v}">${n}</button>`).join('')}</div>
-        ${isCheck ? `<div class="checks">${checks.map(([id, label]) => `<figure>
-            <canvas data-gal-check="${id}" width="${PREVIEW_W * 2}" height="${PREVIEW_H * 2}"></canvas><figcaption>${esc(label)}</figcaption></figure>`).join('')}</div>`
+        ${isCheck ? `<div class="checks quad">${CHECK_SCREENS.map(([id, label]) => `<figure>
+            <canvas data-gal-check="${id}" width="${PREVIEW_W * 3}" height="${PREVIEW_H * 3}"></canvas><figcaption>${esc(label)}</figcaption></figure>`).join('')}</div>`
           : `<div class="device"><canvas id="gal-cv" width="960" height="510" aria-label="${esc(b.name)}"></canvas></div>`}
       </div></section>
       <section class="inspector"><div class="panel">
@@ -258,7 +257,7 @@ export function setupGallery() {
   // the detail view
   const cv = $('gal-cv');
   if (cv) drawDetail(cv, b, gal.screen);
-  for (const x of document.querySelectorAll('[data-gal-check]')) drawPreview(x, x.dataset.galCheck, view(b).raw);
+  for (const x of document.querySelectorAll('[data-gal-check]')) drawDetail(x, b, x.dataset.galCheck);   // (the layout's own screens)
   document.querySelector('[data-gal-back]')?.addEventListener('click', () => { location.hash = '#gallery'; });
   $('gal-report')?.addEventListener('click', async () => {
     const why = prompt(`What’s wrong with “${b.name}”? (GILB’s team reads this)`);

@@ -10,8 +10,8 @@ import { state, esc, render, needWrite, toast } from './app.js';
 import { getDir, writeFileData, listTxt, readTextFile, downloadText, canOpenFolders } from './player.js';
 import { TOKENS, GRAD_KEYS, gradsOf, selStyle, mix, BUILTINS, derive, themeFileText, parseThemeFile, readability, shown, RETRO_KEYS, RETRO_BUILTINS,
   retroDerive, retroFileText, parseRetroFile, retroReadability } from './themes.js';
-import { SCREENS, RETRO_SCREENS, PREVIEW_W, PREVIEW_H, drawPreview } from './themepreview.js';
-import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS,
+import { PREVIEW_W, PREVIEW_H } from './themepreview.js';
+import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS, CHECK_SCREENS,
   COVERS, setCover, coverPick, withCover } from './layouts.js';
 import { themeEd, layEd, layoutParts, layoutProps, layoutUnder, wireLayout, isOther, layFile, pictureBlock, setupPicture,
   SIMPLE, pick4 } from './editor.js';
@@ -468,11 +468,10 @@ function stage() {
   const chips = `<div class="screens" role="group" aria-label="Screen">${list.map(([v, n]) =>
     `<button type="button" class="chip" data-bc-screen="${v}" aria-pressed="${bun.screen === v}">${n}</button>`).join('')}</div>`;
   if (bun.screen === 'check') {
-    const screens = bun.look === 'retro' ? RETRO_SCREENS : SCREENS;
-    return `${chips}<div class="checks">${screens.map(([id, label]) => `<figure>
-        <canvas data-bc-check="${id}" width="${PREVIEW_W * 2}" height="${PREVIEW_H * 2}" aria-label="${esc(label)}"></canvas>
+    return `${chips}<div class="checks quad">${CHECK_SCREENS.map(([id, label]) => `<figure>
+        <canvas data-bc-check="${id}" width="${PREVIEW_W * 3}" height="${PREVIEW_H * 3}" aria-label="${esc(label)}"></canvas>
         <figcaption>${esc(label)}</figcaption></figure>`).join('')}</div>
-      <p class="hint">Every colour of the theme on GILB’s ${lookName(bun.look)} screens.</p>`;
+      <p class="hint">${bun.layout === 'own' ? 'Your layout’s' : `The ${lookName(bun.look)} look’s`} screens side by side, in these colours.</p>`;
   }
   const own = bun.layout === 'own';
   const spots = spotsOn();
@@ -701,19 +700,19 @@ export function setupBundle() {
   // the preview
   const cv = $('ly-cv');
   const draw = () => {
-    if (bun.screen === 'check') {
-      const c = rawColors();
-      for (const x of ed.querySelectorAll('[data-bc-check]')) drawPreview(x, x.dataset.bcCheck, c);
-      return;
-    }
     const L = layEd, col = shownColors(), sel = bun.layout === 'own' ? L.sel : -1;
     if (photo.p) photoRender();                        // (it follows the colours: round it, or all of it when tinted)
     setIdlePhoto(photo.out?.canvas);
-    const paint = (c) => {
-      if (L.screen === 'np') drawLayout(cv, L.els, c, sel, undefined, L.header);
-      else if (isOther(L.screen)) drawScreen(cv, L.screen, L[L.screen], L.header, L.list, c, sel);
-      else drawList(cv, L.list, L.header, c, L.screen === 'list' ? sel : -1);
+    const paintOn = (to, scr, c, s) => {
+      if (scr === 'np') drawLayout(to, L.els, c, s, undefined, L.header);
+      else if (isOther(scr)) drawScreen(to, scr, L[scr], L.header, L.list, c, s);
+      else drawList(to, L.list, L.header, c, scr === 'list' ? s : -1);
     };
+    if (bun.screen === 'check') {                      // (the layout's own screens, its cover and photo: as the player)
+      for (const x of ed.querySelectorAll('[data-bc-check]')) paintOn(x, x.dataset.bcCheck, col, -1);
+      return;
+    }
+    const paint = (c) => paintOn(cv, L.screen, c, sel);
     if (spotsOn()) placeSpots(watchDraw(cv, col, paint)); else paint(col);
   };
   const lintNow = () => {                                 // (the badge, the issues and the readability, without a render)

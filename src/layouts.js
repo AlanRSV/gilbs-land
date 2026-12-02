@@ -82,6 +82,8 @@ export const SCREENS = [
 export const SCREEN_KINDS = ['text', 'box', 'frame', 'bar', 'icon'];
 export const LSCR_MAX = 16;
 export const SCREEN_IDS = SCREENS.map(([id]) => id);
+/** The Colour check: these screens side by side, from the layout (bundle.js, galleryPage.js). */
+export const CHECK_SCREENS = [['list', 'Lists'], ['np', 'Now Playing'], ['question', 'Question'], ['idle', 'Idle screen']];
 
 function tokens(line) {
   const toks = [];
