@@ -9,7 +9,8 @@ import { TOKENS, BUILTINS, THEME_DIR, derive, nameProblem, cleanName, fileNameOf
 import { SCREENS, RETRO_SCREENS, PREVIEW_W, PREVIEW_H, drawPreview } from './themepreview.js';
 import { LAYOUT_DIR, LAYOUT_MAX, LAYOUT_FILES, BAND_Y, KINDS as LAYOUT_KINDS, FIELDS, FONTS, ROLES, BUILTIN_LAYOUTS,
   fullLayout, layoutFileText, newElement, drawLayout, hitTest, drawList, ROW_KINDS, LROW_MAX, LIST_Y, LIST_H, ROW_MIN,
-  ROW_MAXH, PARTS, newRowElement, SCREENS as LAY_SCREENS, SCREEN_KINDS, LSCR_MAX, drawScreen, newScreenElement } from './layouts.js';
+  ROW_MAXH, PARTS, newRowElement, SCREENS as LAY_SCREENS, SCREEN_KINDS, LSCR_MAX, drawScreen, newScreenElement,
+  ICON_NAMES, listY, listRows, hdrH, HDR_MIN, HDR_MAXH, LHDR_MAX } from './layouts.js';
 
 // ----- GILB themes (src/themes.js, src/themepreview.js) -----
 const SIMPLE = [['background', 'Background'], ['text', 'Text'], ['accent', 'Accent'], ['sel_bg', 'Selected row']];
@@ -110,7 +111,7 @@ function layoutParts(text, base = 'Modern') {
 }
 const isOther = (s) => LAY_SCREENS.some(([id]) => id === s);   // question, slider, info
 // the elements the screen's canvas edits, and where their y counts from
-const layCur = () => (layEd.screen === 'list' ? { els: layEd.list.els, off: LIST_Y, row: layEd.list.row }
+const layCur = () => (layEd.screen === 'list' ? { els: layEd.list.els, off: listY(layEd.header), row: layEd.list.row }
   : layEd.screen === 'np' ? { els: layEd.els, off: 0, row: 0 }
     : layEd.screen === 'info' ? { els: layEd.info.els, off: 0, row: 0 }
       : isOther(layEd.screen) ? { els: layEd[layEd.screen], off: 0, row: 0 } : { els: [], off: 0, row: 0 });
@@ -142,8 +143,14 @@ function renderHeaderParts() {
       ${words.has(e.part) ? field(i, 'font', 'Font', sel(fonts(e.font || 'b13'))) + field(i, 'y', 'Y', numIn(e.y)) : ''}
       ${field(i, 'color', 'Colour', sel(roles(e.color, e.part === 'volume' ? 'text' : 'text_dim')))}
     </div>`).join('');
+  const shapes = H.map((e, i) => [e, i]).filter(([e]) => e.kind === 'box' || e.kind === 'frame');
+  const full = H.filter((e) => e.kind !== 'height').length >= LHDR_MAX;
+  const toastMode = t?.toast === 'dialog' ? 'dialog' : t?.toast ? 'cell' : '';
   return `<b>Header</b>
-    <div class="faint" style="font-size:12px">From the right edge, in this order. Gap: the room to its right.</div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px">Height
+      <input class="input" type="number" id="ly-hdr-h" min="${HDR_MIN}" max="${HDR_MAXH}" value="${hdrH(H)}" style="width:70px">
+      <span class="faint">${HDR_MIN} to ${HDR_MAXH} px; lists start under it, and the built-in screens move down with it</span></label>
+    <div class="faint" style="font-size:12px">From the right edge, in this order. Gap: the room to its right. Y: the baseline (icons follow it).</div>
     ${rows}
     ${hidden.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line,#8883);padding-top:6px">${hidden.map(([p, n]) => `
       <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-lh-show="${p}"> ${esc(n)}</label>`).join('')}</div>` : ''}
@@ -155,7 +162,34 @@ function renderHeaderParts() {
       ${field(ti, 'color', 'Colour', sel(roles(t.color, 'text')))}
       ${field(ti, 'on', 'Icon', sel(roles(t.on, 'text_dim')))}
       <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-lh-np="${ti}" ${t.np === 'volume' ? 'checked' : ''}> Now Playing: play mark and volume (as Retro)</label>
-    </div>` : ''}`;
+    </div>
+    <div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap">
+      ${field(ti, 'x', 'Words’ X (empty: after the icon)', numIn(t.x, 70))}
+      ${t.x ? field(ti, 'ix', 'Icon X', numIn(t.ix)) + field(ti, 'iy', 'Icon Y', numIn(t.iy)) : ''}
+      ${field(ti, 'count', 'List place “3/17”: baseline (empty: none)', numIn(t.count, 70))}
+    </div>
+    <div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap">
+      <label style="display:flex;flex-direction:column;gap:2px;font-size:11px">Messages (toasts)
+        <select class="input" data-lh-toast="${ti}" style="max-width:220px">
+          <option value="" ${toastMode === '' ? 'selected' : ''}>In the header, as before</option>
+          <option value="cell" ${toastMode === 'cell' ? 'selected' : ''}>The header becomes the message, a colour cell at its left</option>
+          <option value="dialog" ${toastMode === 'dialog' ? 'selected' : ''}>A box over the screen</option></select></label>
+      ${toastMode === 'cell' ? field(ti, 'toast', 'Cell width', numIn(t.toast)) : ''}
+    </div>` : ''}
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line,#8883);padding-top:6px">
+      <b style="font-size:13px">Boxes and frames</b>
+      <span class="faint" style="font-size:12px">drawn under the parts: a cell, a rule; a frame 0 0 320 170 rims every screen but the idle one</span>
+      <button type="button" class="btn small" data-lh-add="box" ${full ? 'disabled' : ''}>Add box</button>
+      <button type="button" class="btn small" data-lh-add="frame" ${full ? 'disabled' : ''}>Add frame</button>
+    </div>
+    ${shapes.map(([e, i]) => `
+    <div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap">
+      <b style="min-width:50px;font-size:13px;text-transform:capitalize">${e.kind}</b>
+      ${field(i, 'x', 'X', numIn(e.x))}${field(i, 'y', 'Y', numIn(e.y))}${field(i, 'w', 'Width', numIn(e.w))}${field(i, 'h', 'Height', numIn(e.h))}
+      ${field(i, 'color', 'Colour', sel(roles(e.color, 'divider')))}
+      ${e.kind === 'box' ? `<label style="display:flex;gap:4px;align-items:center;font-size:12px"><input type="checkbox" data-lh-dots="${i}" ${e.style === 'dots' ? 'checked' : ''}> Dotted</label>` : ''}
+      <button type="button" class="btn small danger" data-lh-del="${i}">Remove</button>
+    </div>`).join('')}`;
 }
 
 // the selected element's settings (or the header's parts), for the panel beside the screen
@@ -174,6 +208,14 @@ function layoutProps() {
       <input type="checkbox" data-ly-chk="${k}" data-on="${on}" ${e[k] === on ? 'checked' : ''}> ${label}</label>`;
   let props = `<div class="faint" style="font-size:13px">Click something on the screen to change it, drag it to move it, drag its pink corner to resize it (arrow keys nudge it). Or add something.${L.screen === 'list' ? ' A row’s places count from its top-left: change the first row, every row follows.' : ''}</div>`;
   const fontsOr = (none) => [['', none], ...FONTS];
+  // the new options (the redesign): seven-segment digits, dotted boxes, named icons
+  const segCtl = () => chk('seg', 'Seven-segment digits (times, the clock)', e.seg || '16x28x3') +
+    (e.seg ? `<label style="display:flex;flex-direction:column;gap:2px;font-size:12px">Digit width × height × stroke (Y: their bottom)
+      <input class="input" data-ly-seg value="${esc(e.seg)}" placeholder="16x28x3" style="width:110px"></label>` +
+      sel('track', 'Unlit segments (the same as the colour: none)', roles(e.track, 'surface')) : '');
+  const dotsCtl = () => chk('style', 'Dotted (every other pixel)', 'dots');
+  const iconCtl = (dflt) => sel('name', 'Icon', opt([...(dflt ? [['', dflt]] : []), ...ICON_NAMES], e.name || '')) +
+    sel('color', 'Colour', roles(e.color, e.name ? 'text_dim' : 'the question’s'));
   if (L.screen === 'header') {
     props = renderHeaderParts();
   } else if (e && isOther(L.screen)) {
@@ -182,8 +224,11 @@ function layoutProps() {
       : k === 'text' ? num('x', 'X') + num('y', 'Y (baseline)') + num('w', 'Width') : num('x', 'X') + num('y', 'Y') + num('w', 'Width') + num('h', 'Height');
     let own = '';
     const ownWords = e.text !== undefined && e.text !== '';
-    if (k === 'text') {
+    if (k === 'text' && e.seg) {
       own = sel('field', 'Shows', opt([...words, ['', 'Words of my own']], ownWords ? '' : e.field)) +
+        segCtl() + sel('color', 'Colour', roles(e.color, 'text'));
+    } else if (k === 'text') {
+      own = sel('field', 'Shows', opt([...words, ['', 'Words of my own']], ownWords ? '' : e.field)) + segCtl() +
         (ownWords || e.field === '' ? `<label style="display:flex;flex-direction:column;gap:2px;font-size:12px">Words
           <input class="input" data-ly-words value="${esc(e.text ?? '')}" maxlength="40"></label>` : '') +
         (['lyric', 'upnext', 'upnum', 'letter'].includes(e.field) ? num('at', e.field === 'lyric' ? 'Line (0: now, −1: before, 1: after)' : e.field === 'letter' ? 'Letter (0: the chosen one)' : 'Song (0: the next)') : '') +
@@ -210,10 +255,10 @@ function layoutProps() {
         (e.style === 'steps' ? '' : chk('ticks', 'A tick a step under it')) +
         sel('color', 'Fill', roles(e.color, 'bar_fill')) + (e.style === 'steps' ? '' : sel('track', e.style === 'outline' ? 'Outline' : 'Track', roles(e.track, e.style === 'outline' ? 'text' : 'bar_track')));
     } else if (k === 'icon') {
-      own = sel('color', 'Colour', roles(e.color, 'the question’s'));
+      own = iconCtl(L.screen === 'question' ? 'The question’s (a warning or a tick)' : '');
     } else {
       own = sel('color', 'Colour', roles(e.color, 'divider')) +
-        (k === 'box' ? sel('field', 'Only while it has words', opt([['', '(always)'], ...words], e.field || '')) +
+        (k === 'box' ? dotsCtl() + sel('field', 'Only while it has words', opt([['', '(always)'], ...words], e.field || '')) +
           (e.field ? num('at', 'Its line (at=)') : '') + chk('stretch', 'Taller when a two-line text wraps') : '');
     }
     props = `<div style="display:flex;justify-content:space-between;align-items:center"><b style="text-transform:capitalize">${esc(k)}</b>
@@ -229,7 +274,8 @@ function layoutProps() {
       : k === 'label' || k === 'value' ? num('x', 'X') + num('y', 'Y (baseline)') + num('w', 'Width')
         : num('x', 'X') + num('y', 'Y') + num('w', 'Width') + num('h', 'Height');
     let own = '';
-    if (k === 'select') own = sel('color', 'Colour', roles(e.color, 'sel_bg'));
+    const onCtl = () => sel('on', 'Colour on the cursor’s row', roles(e.on, 'sel_text'));
+    if (k === 'select') own = sel('color', 'Colour', roles(e.color, 'sel_bg')) + chk('style', 'Only its outline (a 1 px frame)', 'outline');
     else if (k === 'box' || k === 'frame') own = sel('color', 'Colour', roles(e.color, 'divider'));
     else if (k === 'mark') {
       own = `<div class="faint" style="font-size:12px">The row’s icon, the playing speaker, a radio mark, or a track’s number (in its own box):</div>
@@ -238,14 +284,14 @@ function layoutProps() {
         sel('color', 'Colour', roles(e.color, 'text_dim')) + sel('on', 'Colour when on or playing', roles(e.on, 'accent'));
     } else if (k === 'label') {
       own = sel('font', 'Font', opt(FONTS, e.font || 'b13')) + sel('bold', 'Font of a bold row', opt(fontsOr('(the same)'), e.bold || '')) +
-        num('after', 'Indent after a mark') + sel('color', 'Colour', roles(e.color, 'text'));
+        num('after', 'Indent after a mark') + sel('color', 'Colour', roles(e.color, 'text')) + onCtl();
     } else if (k === 'value') {
       own = sel('font', 'Font', opt(FONTS, e.font || 'b13')) + `<div style="display:flex;gap:8px;flex-wrap:wrap">${num('gap', 'Room before it')}${num('max', 'Widest (0: any)')}</div>` +
-        sel('color', 'Colour', roles(e.color, 'value'));
+        sel('color', 'Colour', roles(e.color, 'value')) + onCtl();
     } else if (k === 'chev') {
       own = sel('style', 'Style', opt([['', 'Arrow icon'], ['text', 'A “>” in a font']], e.style || '')) +
         (e.style === 'text' ? sel('font', 'Font', opt(FONTS, e.font || 'b13')) : '') +
-        num('take', 'Room it takes from the right') + sel('color', 'Colour', roles(e.color, 'text_dim'));
+        num('take', 'Room it takes from the right') + sel('color', 'Colour', roles(e.color, 'text_dim')) + onCtl();
     } else if (k === 'scroll') {
       own = sel('style', 'Style', opt([['', 'A line'], ['outline', 'Outlined']], e.style || '')) +
         sel('color', 'Thumb', roles(e.color, e.style === 'outline' ? 'text' : 'scroll')) +
@@ -260,12 +306,19 @@ function layoutProps() {
       <div style="display:flex;gap:8px;flex-wrap:wrap;flex-direction:column">${own}</div>`;
   } else if (e) {
     const place = e.kind === 'badge' ? num('x', 'X (−1: after the badge before)') + num('y', 'Y')
-      : num('x', 'X') + num('y', e.kind === 'text' ? 'Y (baseline)' : 'Y') + num('w', e.kind === 'cover' ? 'Size' : 'Width') +
-        (e.kind === 'text' || e.kind === 'cover' ? '' : num('h', 'Height'));
+      : e.kind === 'icon' ? num('x', 'X') + num('y', 'Y')
+        : num('x', 'X') + num('y', e.kind === 'text' ? 'Y (baseline)' : 'Y') + num('w', e.kind === 'cover' ? 'Size' : 'Width') +
+          (e.kind === 'text' || e.kind === 'cover' ? '' : num('h', 'Height'));
     let own = '';
-    if (e.kind === 'text') {
+    if (e.kind === 'icon') {
+      own = iconCtl('');
+    } else if (e.kind === 'text' && e.seg) {
       const words = e.text !== undefined && e.text !== '';
-      own = sel('field', 'Shows', opt(FIELDS, words ? '' : e.field)) +
+      own = sel('field', 'Shows', opt(FIELDS, words ? '' : e.field)) + segCtl() + sel('color', 'Colour', roles(e.color, 'text')) +
+        chk('flow', 'Moves down when a two-line text above wraps');
+    } else if (e.kind === 'text') {
+      const words = e.text !== undefined && e.text !== '';
+      own = sel('field', 'Shows', opt(FIELDS, words ? '' : e.field)) + segCtl() +
         (words || e.field === '' ? `<label style="display:flex;flex-direction:column;gap:2px;font-size:12px">Words
           <input class="input" data-ly-words value="${esc(e.text ?? '')}" maxlength="40"></label>` : '') +
         sel('font', 'Font', opt(FONTS, e.font || 'b13')) +
@@ -279,11 +332,12 @@ function layoutProps() {
         sel('noart', 'No picture', opt([['hue', 'The album’s colour'], ['solid', 'A block of its colour']], e.noart || 'hue')) +
         sel('color', 'Its colour (no picture)', roles(e.color, 'text'));
     } else if (e.kind === 'box' || e.kind === 'frame') {
-      own = sel('color', 'Colour', roles(e.color, 'text'));
+      own = sel('color', 'Colour', roles(e.color, 'text')) + (e.kind === 'box' ? dotsCtl() : '');
     } else if (e.kind === 'bar') {
       own = sel('barkind', 'Shows', opt([['progress', 'Progress'], ['volume', 'Volume']], e.barkind || 'progress')) +
-        sel('style', 'Style', opt([['line', 'Track and fill'], ['outline', 'Outlined']], e.style || 'line')) +
-        sel('color', 'Fill', roles(e.color, 'bar_fill')) + sel('track', e.style === 'outline' ? 'Outline' : 'Track', roles(e.track, e.style === 'outline' ? 'text' : 'bar_track'));
+        sel('style', 'Style', opt([['line', 'Track and fill'], ['outline', 'Outlined'], ['steps', 'Cells (6 px, 2 apart)']], e.style || 'line')) +
+        sel('color', 'Fill', roles(e.color, 'bar_fill')) + sel('track', e.style === 'outline' ? 'Outline' : e.style === 'steps' ? 'Unlit cells' : 'Track',
+          roles(e.track, e.style === 'outline' ? 'text' : e.style === 'steps' ? 'surface' : 'bar_track'));
     } else if (e.kind === 'badge') {
       own = sel('field', 'Shows', opt([['codec', 'Format (FLAC)'], ['format', 'Bits/rate (24/96)']], e.field || 'codec')) +
         sel('style', 'Style', opt([['fill', 'Filled'], ['outline', 'Outlined']], e.style || 'fill')) +
@@ -318,11 +372,11 @@ function layoutUnder() {
         </div>
         <label style="display:flex;gap:8px;align-items:center;font-size:13px">Row height
           <input class="input" type="number" id="ly-row" min="${ROW_MIN}" max="${ROW_MAXH}" value="${L.list.row}" style="width:70px">
-          <span class="faint">${Math.min(8, Math.floor(LIST_H / L.list.row))} rows on the screen</span></label>
+          <span class="faint">${listRows(L.header, L.list.row)} rows on the screen</span></label>
         <div class="faint" style="font-size:12px">Every list uses these rows: Home, Library, Folders, Settings, options and pickers. The sample shows a cursor row, the playing song, a track number, radio marks, a bold row and an off row.</div>` : isOther(L.screen) ? `
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <span class="faint" style="font-size:13px">Add:</span>
-          ${SCREEN_KINDS.filter((k) => k !== 'icon' || L.screen === 'question').map((k) => `<button type="button" class="btn small" data-ly-add="${k}" style="text-transform:capitalize">${k === 'bar' ? (L.screen === 'slider' ? 'Level bar' : 'Bar') : k}</button>`).join('')}
+          ${SCREEN_KINDS.map((k) => `<button type="button" class="btn small" data-ly-add="${k}" style="text-transform:capitalize">${k === 'bar' ? (L.screen === 'slider' ? 'Level bar' : 'Bar') : k}</button>`).join('')}
           <span class="faint" style="font-size:12px;margin-left:auto">${layCur().els.length} of ${LSCR_MAX}</span>
         </div>
         ${L.screen === 'info' ? `<label style="display:flex;gap:8px;align-items:center;font-size:13px">Line pitch
@@ -471,10 +525,36 @@ function wireLayout(cv, draw, status) {
       const el = H[+i];
       if (!el) return;
       if (inp.value === '') delete el[k];
-      else el[k] = inp.value;
+      else el[k] = (el.kind === 'box' || el.kind === 'frame') && 'xywh'.includes(k) ? parseInt(inp.value, 10) || 0 : inp.value;
       render();
     });
   }
+  $('ly-hdr-h')?.addEventListener('change', (ev) => {   // the header's height: a `height` line, none at 20
+    const v = Math.max(HDR_MIN, Math.min(HDR_MAXH, parseInt(ev.target.value, 10) || HDR_MIN)), i = H.findIndex((x) => x.kind === 'height');
+    if (i >= 0) H.splice(i, 1);
+    if (v !== HDR_MIN) H.unshift({ kind: 'height', h: v });
+    render();
+  });
+  for (const b of document.querySelectorAll('[data-lh-add]')) {
+    b.addEventListener('click', () => {
+      if (H.filter((x) => x.kind !== 'height').length >= LHDR_MAX) return status(`The player draws up to ${LHDR_MAX} things in the header.`);
+      const box = b.dataset.lhAdd === 'box', at = H.findIndex((x) => x.kind === 'part' || x.kind === 'title');
+      H.splice(at < 0 ? H.length : at, 0, box ? { kind: 'box', x: 0, y: 0, w: 26, h: hdrH(H), color: 'surface' }
+        : { kind: 'frame', x: 0, y: 0, w: 320, h: 170, color: 'text' });
+      render();
+    });
+  }
+  for (const b of document.querySelectorAll('[data-lh-del]')) b.addEventListener('click', () => { H.splice(+b.dataset.lhDel, 1); render(); });
+  for (const c of document.querySelectorAll('[data-lh-dots]')) {
+    c.addEventListener('change', () => { const el = H[+c.dataset.lhDots]; if (c.checked) el.style = 'dots'; else delete el.style; render(); });
+  }
+  document.querySelector('[data-lh-toast]')?.addEventListener('change', (ev) => {
+    const el = H[+ev.target.dataset.lhToast], v = ev.target.value;
+    if (v === 'dialog') el.toast = 'dialog';
+    else if (v === 'cell') el.toast = String(hdrH(H));
+    else delete el.toast;
+    render();
+  });
   document.querySelector('[data-lh-np]')?.addEventListener('change', (ev) => {
     const el = H[+ev.target.dataset.lhNp];
     if (ev.target.checked) el.np = 'volume'; else delete el.np;
@@ -508,4 +588,7 @@ function wireLayout(cv, draw, status) {
     });
   }
   document.querySelector('[data-ly-words]')?.addEventListener('input', (ev) => { e.text = ev.target.value; draw(); });
+  document.querySelector('[data-ly-seg]')?.addEventListener('input', (ev) => {
+    if (/^\d+x\d+(x\d+)?$/.test(ev.target.value.trim())) { e.seg = ev.target.value.trim(); draw(); }
+  });
 }

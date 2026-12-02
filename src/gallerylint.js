@@ -7,7 +7,7 @@ import { KEYS, GRAD_KEYS, BUILTINS, RETRO_BUILTINS, FILE_MAX, NAME_MAX, to565, r
   parseRetroFile, contrast } from './themes.js';
 import { parseLine, OPTS, SCREEN_IDS, LAYOUT_MAX, LROW_MAX, LHDR_MAX, LSCR_MAX } from './layouts.js';
 
-export const LAYOUT_BYTES = 4095;        // the most of a layout file a lint lets through (docs/LAYOUTS.md)
+export const LAYOUT_BYTES = 16384;       // the most of a layout file a lint lets through (the player reads it a line at a time: no limit of its own)
 export const LAYOUT_LINE = 159;          // layout.c parse(): line[160]
 const LAY_STR = 160, LSCR_STR = 48;      // own words' bytes: [np], other screens (layout.h)
 
@@ -114,9 +114,9 @@ export function lintTheme(text, look = 'modern', fileName = '') {
 }
 
 // ---- layouts ----
-const SECTIONS = ['np', 'list', 'header', ...SCREEN_IDS];
+const SECTIONS = ['np', 'list', 'header', 'header20', ...SCREEN_IDS];   // ([header20]: the built-ins' old header; the player reads it as [header])
 const OPTION_KEYS = new Set([...OPTS, 'kind']);
-const limitOf = (sec) => (sec === 'np' ? LAYOUT_MAX : sec === 'list' ? LROW_MAX : sec === 'header' ? LHDR_MAX : LSCR_MAX);
+const limitOf = (sec) => (sec === 'np' ? LAYOUT_MAX : sec === 'list' ? LROW_MAX : sec.startsWith('header') ? LHDR_MAX : LSCR_MAX);
 
 /** A layout file: only the known sections, every line in them understood by the player, within its limits. */
 export function lintLayout(text, fileName = '') {
@@ -134,7 +134,7 @@ export function lintLayout(text, fileName = '') {
     if (!s) return;
     if (!isAscii(s)) return errors.push({ line, msg: 'Only plain ASCII outside comments.' });
     if (s[0] === '[') {
-      const m = /^\[([a-z]+)\]$/.exec(s);
+      const m = /^\[([a-z0-9]+)\]$/.exec(s);
       if (!m || !SECTIONS.includes(m[1])) return errors.push({ line, msg: `${s}: not a section the player knows (${SECTIONS.map((x) => `[${x}]`).join(' ')}).` });
       sec = m[1];
       if (had.has(sec)) errors.push({ line, msg: `[${sec}] again: the player uses the last one only.` });
@@ -148,13 +148,18 @@ export function lintLayout(text, fileName = '') {
       if (!/^row\s+\d+$/.test(s)) errors.push({ line, msg: 'Write row and a number.' });
       return;
     }
-    const e = parseLine(s, sec);
+    if (sec.startsWith('header') && /^height\s/.test(s)) {
+      if (!/^height\s+\d+$/.test(s)) errors.push({ line, msg: 'Write height and a number (20 to 32).' });
+      else if (+s.slice(7) < 20 || +s.slice(7) > 32) warnings.push({ line, msg: 'The header is 20 to 32 px high: the player takes the nearest.' });
+      return;
+    }
+    const e = parseLine(s, sec === 'header20' ? 'header' : sec);
     if (!e) return errors.push({ line, msg: `Not an element of [${sec}] (its kind or its numbers).` });
     const opts = [...s.matchAll(/(\w+)=("[^"]*"|\S*)/g)];
     for (const [, k, v] of opts) {
       if (!OPTION_KEYS.has(k)) errors.push({ line, msg: `${k}=: not an option the player knows.` });
       else if (k === 'text') {
-        if (sec === 'list' || sec === 'header') errors.push({ line, msg: 'Words of your own only in [np] and the screens.' });
+        if (sec === 'list' || sec.startsWith('header')) errors.push({ line, msg: 'Words of your own only in [np] and the screens.' });
         else if (!/^"[^"]*"$/.test(v)) errors.push({ line, msg: 'Put words of your own in quotes: text="...".' });
         else words[sec] += bytes(v.slice(1, -1)) + 1;
       }

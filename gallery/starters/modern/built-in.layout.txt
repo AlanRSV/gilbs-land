@@ -1,24 +1,43 @@
 [np]
-cover 6 24 112 noart=hue pause=1
-text 126 48 186 field=title font=t17 wrap=2 up=6 grow=12
-text 126 70 186 field=artist font=b13 flow=1
-text 126 88 186 field=album font=b13 color=text_dim flow=1
-badge 126 108 field=codec style=fill hires=1
-badge -1 108 field=format style=outline hires=1
-text 126 130 186 field=facts font=s8 color=text_dim
-bar 8 142 304 4 kind=progress style=line
-text 8 163 62 field=elapsed font=b13
-text 232 163 80 field=remaining font=b13 align=r color=text_dim
-text 72 161 156 field=next font=s8 align=c color=text_dim
+box 0 26 26 144 color=surface
+box 26 26 1 144 color=divider
+box 0 26 26 28 color=accent
+icon 7 34 name=note color=on_accent
+icon 7 62 name=letter color=text_dim
+icon 7 90 name=queue color=text_dim
+cover 200 30 112 noart=hue pause=1
+text 36 46 158 field=title font=t17 wrap=2 grow=18
+text 36 84 158 field=artist font=m13 color=accent flow=1
+text 36 102 158 field=album font=b13 color=text_dim flow=1
+text 36 134 90 field=elapsed font=d28
+text 112 134 60 field=total font=s8 color=text_dim
+bar 36 146 276 3 kind=progress style=line
+text 36 161 190 field=next font=s8 color=text_dim
+text 232 161 80 field=remaining font=s8 align=r
 [list]
-row 21
-select 0 0 316 21 color=sel_bg
-mark 6 5 numx=2 numw=18 numy=15 numfont=s8
-value 24 15 286 font=b13 color=value gap=8
-label 24 15 286 font=b13 bold=m13
-chev 304 5 take=10
-scroll 316
+row 28
+box 0 0 26 28 color=surface
+box 26 0 1 28 color=divider
+select 0 0 26 28 color=accent
+select 27 0 289 28 color=surface
+mark 7 8 numx=4 numw=18 numy=20 numfont=s8
+value 36 20 262 font=b13 color=value on=accent gap=10
+label 36 20 262 font=b13 bold=m13 on=text
+chev 303 10 take=10 on=accent
+scroll 317
 [header]
+height 26
+box 0 0 320 25 color=background
+box 0 0 26 26 color=surface
+part battery y=19
+part percent font=s8 y=18 gap=3
+part clock font=s8 y=18 gap=8
+part volume font=b13 y=19 gap=8 color=text
+part output y=19 gap=13
+part lock y=19 gap=15 color=warn
+part play font=b13 y=19 gap=8
+title font=t17 x=34 y=19 ix=7 iy=7 on=accent count=19 toast=26
+[header20]
 part battery
 part percent font=s8 y=13 gap=3
 part clock font=s8 y=13 gap=8
@@ -44,27 +63,34 @@ row 18
 text 10 36 118 field=label font=b13 color=text_dim
 text 130 36 182 field=value font=b13 color=tone
 [lyrics]
-text 8 36 304 field=song font=b13 align=c color=text_dim
-box 40 44 240 1 color=divider
-text 8 92 304 field=nolyrics font=b13 align=c color=text_dim
-text 8 64 304 field=lyric at=-1 font=b13 align=c color=text_dim
-text 10 96 300 field=lyric at=0 font=t17 align=c wrap=2 up=8 pitch=20
-text 8 128 304 field=lyric at=1 font=b13 align=c color=text_dim
+box 0 20 26 112 color=surface
+box 26 20 1 112 color=divider
+box 0 48 26 28 color=accent
+icon 7 28 name=note color=text_dim
+icon 7 56 name=letter color=on_accent
+icon 7 84 name=queue color=text_dim
+text 36 40 276 field=lyric at=-1 font=b13 color=text_off
+text 36 68 276 field=lyric at=0 font=t17 wrap=2 pitch=20 grow=20
+text 36 96 276 field=lyric at=1 font=b13 color=text_dim flow=1
+text 36 116 276 field=lyric at=2 font=b13 color=text_dim flow=1
+text 36 76 276 field=nolyrics font=b13 color=text_dim
 [next]
-text 8 44 172 field=title font=t17 wrap=2 pitch=20 grow=20
-text 8 66 172 field=artist font=b13 flow=1
-text 8 84 172 field=album font=b13 color=text_dim flow=1
-text 8 130 172 field=audio font=s8 color=text_dim
-box 188 26 1 106 color=divider
-text 196 34 116 text="UP NEXT" font=s8 color=accent
-text 196 34 116 field=mode font=s8 align=r caps=1 color=text_dim
-text 196 58 116 field=endqueue font=b13 color=text_dim
-text 196 54 116 field=upnext at=0 font=b13
-text 196 70 116 field=upnext at=1 font=b13 color=text_dim
-text 196 86 116 field=upnext at=2 font=b13 color=text_dim
-text 196 102 116 field=upnext at=3 font=b13 color=text_dim
-text 196 118 116 field=upnext at=4 font=b13 color=text_dim
-text 196 134 116 field=upnext at=5 font=b13 color=text_dim
+box 0 20 26 112 color=surface
+box 26 20 1 112 color=divider
+box 0 76 26 28 color=accent
+icon 7 28 name=note color=text_dim
+icon 7 56 name=letter color=text_dim
+icon 7 84 name=queue color=on_accent
+text 36 40 270 text="Up next" font=t17
+text 40 66 12 field=upnum at=0 font=s8 color=accent
+text 54 66 258 field=upnext at=0 font=m13
+box 27 74 289 1 color=divider
+text 40 94 12 field=upnum at=1 font=s8 color=accent
+text 54 94 258 field=upnext at=1 font=b13
+box 27 102 289 1 color=divider
+text 40 122 12 field=upnum at=2 font=s8 color=accent
+text 54 122 258 field=upnext at=2 font=b13
+text 54 66 258 field=endqueue font=b13 color=text_dim
 [spectrum]
 bar 17 28 288 106 kind=spectrum color=accent
 [eq]
@@ -86,10 +112,17 @@ text 242 120 28 field=letter at=3 font=m13 align=c color=text_dim
 text 274 120 28 field=letter at=4 font=m13 align=c color=text_dim
 text 0 150 320 field=hint font=s8 align=c color=text_dim
 [idle]
+box 0 0 26 170 color=surface
+box 26 0 1 170 color=divider
+box 0 40 26 40 color=accent
+icon 7 54 name=clock color=on_accent
+icon 7 92 name=bt color=text_dim
+icon 7 112 name=speaker color=text_dim
 bar 284 6 24 11 kind=level style=outline track=text_dim
 box 308 9 2 5 color=text_dim
 text 214 16 68 field=battery font=s8 align=r color=text_dim
-text 0 96 320 field=clock font=d28 align=c
-text 0 120 320 field=date font=b13 align=c color=text_dim
-icon 10 149
-text 28 161 284 field=song font=b13 color=text_dim
+text 40 72 270 field=clock font=d28
+text 40 98 270 field=date font=m13 color=text_dim
+box 40 128 272 1 color=divider
+icon 40 146
+text 58 158 254 field=song font=b13 color=text_dim

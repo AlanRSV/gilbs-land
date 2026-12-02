@@ -6,14 +6,19 @@
 export const LAYOUT_DIR = 'GILB/LAYOUTS';
 export const LAYOUT_MAX = 32;            // elements a screen (LAY_MAX)
 export const LROW_MAX = 12;              // a list row's elements (LROW_MAX)
-export const LHDR_MAX = 10;              // the header's parts and title (LHDR_MAX)
+export const LHDR_MAX = 12;              // the header's boxes, frames, parts and title (LHDR_MAX)
+export const HDR_MIN = 20, HDR_MAXH = 32;  // the header's height (`height N`; firmware ui/frame.c g_hdr_h)
 export const LAYOUT_FILES = 8;           // files the player lists (LAY_FILES)
 export const BAND_Y = 138;               // the band's rows: shared with the volume and seek bands
 export const LIST_Y = 21;                // the list's first row (ui/frame.h LIST_Y)
 export const LIST_H = 147;               // its height: as many rows as fit, up to 8
 export const ROW_MIN = 18, ROW_MAXH = 42;
 
-export const KINDS = ['text', 'cover', 'box', 'frame', 'bar', 'badge'];
+export const KINDS = ['text', 'cover', 'box', 'frame', 'bar', 'badge', 'icon'];
+// the icons an `icon … name=` draws (firmware ui/layout.c k_icon_names), and their names here
+export const ICON_NAMES = [['note', 'Note'], ['letter', 'Lyrics'], ['queue', 'Queue'], ['spectrum', 'Spectrum'],
+  ['clock', 'Clock'], ['bt', 'Bluetooth'], ['speaker', 'Speaker'], ['headphones', 'Headphones'], ['pause', 'Pause'],
+  ['play', 'Play'], ['usb', 'USB'], ['moon', 'Moon'], ['library', 'Library'], ['home', 'Home']];
 export const ROW_KINDS = ['select', 'mark', 'label', 'value', 'chev', 'scroll', 'box', 'frame'];
 export const PARTS = [['battery', 'Battery icon'], ['percent', 'Battery %'], ['clock', 'Clock'], ['volume', 'Volume'],
   ['output', 'Output icon'], ['lock', 'Lock icon'], ['play', 'Play mark and time']];
@@ -51,9 +56,9 @@ export { BUILTIN_LAYOUTS };
 
 // the numbers each kind's line starts with, by section
 const NUMS = {
-  np: { text: 3, cover: 3, badge: 2, box: 4, frame: 4, bar: 4 },
+  np: { text: 3, cover: 3, badge: 2, box: 4, frame: 4, bar: 4, icon: 2 },
   list: { select: 4, mark: 2, label: 3, value: 3, chev: 2, scroll: 1, box: 4, frame: 4 },
-  header: { part: 0, title: 0 },
+  header: { part: 0, title: 0, box: 4, frame: 4 },
   question: { text: 3, box: 4, frame: 4, bar: 4, icon: 2 },
   slider: { text: 3, box: 4, frame: 4, bar: 4, icon: 2 },
   info: { text: 3, box: 4, frame: 4, bar: 4, icon: 2 },
@@ -97,7 +102,7 @@ export function parseLine(line, section = 'np') {
     const name = toks.shift();
     if (!PARTS.some(([p]) => p === name)) return null;
     e.part = name;
-  } else if (section === 'header') {
+  } else if (kind === 'title') {
     // (title: options only)
   } else {
     const nums = [];
@@ -125,53 +130,89 @@ const stripComment = (raw) => raw.replace(/(^|\s)#(?=(?:[^"]*"[^"]*")*[^"]*$).*$
 export function parseSections(text) {
   const out = { np: null, list: null, header: null, question: null, slider: null, info: null, lyrics: null, next: null,
     spectrum: null, eq: null, rename: null, idle: null };
-  let sec = null;
+  let sec = null, h20 = null;
   for (const raw of String(text).split(/\r?\n/)) {
     const line = stripComment(raw);
     if (!line) continue;
     if (line[0] === '[') {
-      sec = ['np', 'list', 'header', ...SCREEN_IDS].find((s) => line.startsWith(`[${s}]`)) || null;
+      sec = ['np', 'list', 'header', 'header20', ...SCREEN_IDS].find((s) => line.startsWith(`[${s}]`)) || null;
       if (sec === 'list') out.list = { row: 21, els: [] };
       else if (sec === 'info') out.info = { row: 18, els: [] };
+      else if (sec === 'header20') h20 = [];
       else if (sec) out[sec] = [];
       continue;
     }
     if (!sec) continue;
+    const hdr = sec === 'header' ? out.header : sec === 'header20' ? h20 : null;
+    if (hdr && /^height\s/.test(line)) {           // the header's height (one element, written first)
+      const h = Math.max(HDR_MIN, Math.min(HDR_MAXH, parseInt(line.slice(7), 10) || 0));
+      const i = hdr.findIndex((e) => e.kind === 'height');
+      if (i >= 0) hdr[i].h = h; else hdr.unshift({ kind: 'height', h });
+      continue;
+    }
+    if (sec === 'header20') {                       // (the built-ins' header before the redesign: not a file's)
+      const e = h20.length < LHDR_MAX && parseLine(line, 'header');
+      if (e) h20.push(e);
+      continue;
+    }
     if ((sec === 'list' || sec === 'info') && /^row\s/.test(line)) {
       const h = parseInt(line.slice(4), 10) || 0;
       out[sec].row = sec === 'list' ? Math.max(ROW_MIN, Math.min(ROW_MAXH, h)) : Math.max(10, Math.min(60, h));
       continue;
     }
     const arr = sec === 'list' || sec === 'info' ? out[sec].els : out[sec];
-    if (arr.length >= (sec === 'np' ? LAYOUT_MAX : sec === 'list' ? LROW_MAX : sec === 'header' ? LHDR_MAX : LSCR_MAX)) continue;
+    const n = sec === 'header' ? arr.filter((e) => e.kind !== 'height').length : arr.length;
+    if (n >= (sec === 'np' ? LAYOUT_MAX : sec === 'list' ? LROW_MAX : sec === 'header' ? LHDR_MAX : LSCR_MAX)) continue;
     const e = parseLine(line, sec);
     if (e) arr.push(e);
   }
+  if (h20) Object.defineProperty(out, 'header20', { value: h20, enumerable: false });
   return out;
 }
+
+/** The header's height (its `height` line; 20 without one). */
+export const hdrH = (header) => (header || []).find((e) => e.kind === 'height')?.h || HDR_MIN;
+/** A list's first row (firmware ui/frame.h LIST_Y): under the header. */
+export const listY = (header) => hdrH(header) + 1;
+/** The rows of a height that fit under the header (LIST_ROWS), up to 8. */
+export const listRows = (header, row) => Math.min(8, Math.floor((170 - 2 - listY(header)) / row));
 
 /** A layout file's [np] elements. */
 export function parseLayout(text) {
   return parseSections(text).np || [];
 }
 
-/** A layout with every section: the file's, the rest from a built-in (name). */
+/** A layout with every section: the file's, the rest from a built-in (name), as the player takes them
+ * (firmware ui/layout.c lay_load, lay_screen): a file with Now Playing or list rows but no header gets
+ * the built-in's header from before the redesign ([header20]); the built-in's screens but idle, written
+ * for a 20 px header, move down under a taller one. */
 export function fullLayout(text, base = 'Modern') {
   const f = parseSections(text), b = parseSections(BUILTIN_LAYOUTS[base] || BUILTIN_LAYOUTS.Modern);
-  return Object.fromEntries(Object.keys(b).map((k) => [k, f[k] || b[k]]));
+  const out = Object.fromEntries(Object.keys(b).map((k) => [k, f[k] || b[k]]));
+  if (!f.header && (f.np || f.list) && b.header20) out.header = b.header20;
+  const dy = hdrH(out.header) - HDR_MIN;
+  if (dy) {
+    for (const id of SCREEN_IDS) {
+      if (f[id] || id === 'idle') continue;
+      for (const e of id === 'info' ? out[id].els : out[id]) e.y += dy;
+    }
+  }
+  return out;
 }
 
 export const OPTS = ['field', 'text', 'font', 'alt', 'align', 'color', 'track', 'wrap', 'up', 'grow', 'flow', 'tint',
   'noart', 'pause', 'style', 'hires', 'numx', 'numw', 'numy', 'numfont', 'icons', 'on', 'bold', 'after', 'gap',
-  'max', 'take', 'y', 'np', 'ticks', 'at', 'pitch', 'stretch', 'caps', 'off', 'back', 'labels', 'wide'];
+  'max', 'take', 'x', 'y', 'np', 'ticks', 'at', 'pitch', 'stretch', 'caps', 'off', 'back', 'labels', 'wide', 'seg', 'name',
+  'ix', 'iy', 'count', 'toast'];
 const NO_PLACE = new Set(['part', 'title']);
 
 /** One element as its line. */
 export function lineOf(e) {
   const k = e.kind;
-  const place = NO_PLACE.has(k) ? [] : k === 'scroll' ? [e.x] : k === 'mark' || k === 'chev' || k === 'badge' ? [e.x, e.y]
+  if (k === 'height') return `height ${e.h}`;
+  const place = NO_PLACE.has(k) ? [] : k === 'scroll' ? [e.x] : k === 'mark' || k === 'chev' || k === 'badge' || k === 'icon' ? [e.x, e.y]
     : k === 'text' || k === 'cover' || k === 'label' || k === 'value' ? [e.x, e.y, e.w] : [e.x, e.y, e.w, e.h];
-  const opts = OPTS.filter((o) => (o !== 'y' || NO_PLACE.has(k)) && e[o] !== undefined && e[o] !== '' &&
+  const opts = OPTS.filter((o) => ((o !== 'y' && o !== 'x') || NO_PLACE.has(k)) && e[o] !== undefined && e[o] !== '' &&
       !(o === 'field' && e.text !== undefined && e.text !== ''))
     .map((o) => (o === 'text' ? `text="${String(e.text).replace(/"/g, '')}"` : `${o}=${e[o]}`));
   if (k === 'bar') opts.unshift(`kind=${e.barkind || 'progress'}`);
@@ -200,6 +241,8 @@ export function boxOf(e, row = 21) {
     const lines = e.wrap === '2' ? 2 : 1;
     return { x: e.x, y: e.y - f.up, w: e.w, h: f.up + f.down + (lines - 1) * f.line };
   };
+  const sg = e.kind === 'text' && segOf(e);
+  if (sg) return { x: e.x, y: e.y - sg.h, w: e.w, h: sg.h };
   switch (e.kind) {
     case 'text': case 'label': case 'value': return text(e.font);
     case 'badge': return { x: e.x < 0 ? 0 : e.x, y: e.y, w: 40, h: 11 };
@@ -212,6 +255,51 @@ export function boxOf(e, row = 21) {
 
 /** Whether an element has a size the editor's corner handle changes. */
 export const resizable = (e) => !['badge', 'mark', 'chev', 'scroll', 'icon'].includes(e.kind);
+
+/** A text's seven-segment digits (seg=WxHxT): { w, h, t }, or null. */
+export function segOf(e) {
+  if (!e.seg) return null;
+  const [w, h, t] = String(e.seg).split('x').map((v) => parseInt(v, 10) || 0);
+  return w > 0 && h > 0 ? { w: w & 63, h: h & 63, t: (t || 1) & 15 } : null;
+}
+
+/** Seven-segment digits (firmware ui/seg.h seg_draw): base their bottom; ':' and '-'; a space ends them,
+ * the rest in the small font beside their top; every place's unlit segments in g (none when g is c). */
+function segDraw(g, x, base, w, h, t, s, c, gc) {
+  const D = [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F], y = base - h, m = Math.floor((h - t) / 2);
+  const fill = (col, a, b, cw, ch) => { if (cw > 0 && ch > 0) { g.fillStyle = col; g.fillRect(a, b, cw, ch); } };
+  let i = 0;
+  for (; i < s.length && s[i] !== ' '; i++) {
+    const ch = s[i] === '−' ? '-' : s[i];
+    if (ch === ':') {
+      fill(c, x, y + Math.floor(h * 3 / 10), t, t);
+      fill(c, x, y + Math.floor(h * 7 / 10) - t, t, t);
+      x += 2 * t;
+      continue;
+    }
+    if (ch.charCodeAt(0) >= 0x80) continue;
+    const on = ch === '-' ? 0x40 : ch >= '0' && ch <= '9' ? D[+ch] : 0;
+    const all = on | (gc === c ? 0 : ch === '-' ? 0x40 : 0x7F);
+    for (let k = 0; k < 7; k++) {
+      if (!((all >> k) & 1)) continue;
+      const hz = k === 0 || k === 3 || k === 6, lo = k === 2 || k === 4;
+      fill((on >> k) & 1 ? c : gc, x + (hz ? t : k === 1 || k === 2 ? w - t : 0),
+        y + (k === 0 ? 0 : k === 3 ? h - t : k === 6 ? m : lo ? m + t : t),
+        hz ? w - 2 * t : t, hz ? t : lo ? h - m - 2 * t : m - t);
+    }
+    x += w + t;
+  }
+  if (s[i] === ' ') {
+    g.font = CANVAS_FONT.s8; g.textAlign = 'left'; g.fillStyle = c;
+    g.fillText(s.slice(i + 1), x + 2, y + 8);
+  }
+}
+
+/** A box every other pixel (style=dots: a dotted rule; firmware ui/frame.c ui_dots). */
+function dots(g, x, y, w, h, col) {
+  g.fillStyle = col;
+  for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx += 2) g.fillRect(xx, yy, 1, 1);
+}
 
 // ---- the previews: drawn as the player draws them, in the browser's fonts ----
 export const SAMPLE = {
@@ -384,6 +472,17 @@ function icon(g, name, x, y, col) {
       return;
     case 'lock': g.strokeRect(x + 3.5, y + 1.5, 5, 5); g.fillRect(x + 2, y + 5, 8, 6); return;
     case 'note': g.font = cfont('b13'); g.textAlign = 'left'; g.fillText('♫', x, y + 11); return;
+    case 'pause': g.fillRect(x + 2, y + 1, 3, 10); g.fillRect(x + 7, y + 1, 3, 10); return;
+    case 'letter': g.strokeRect(x + 1.5, y + 0.5, 9, 11); g.fillRect(x + 3, y + 3, 6, 1); g.fillRect(x + 3, y + 6, 6, 1); g.fillRect(x + 3, y + 9, 4, 1); return;
+    case 'queue': for (let i = 0; i < 3; i++) g.fillRect(x + 1, y + 2 + i * 4, i === 2 ? 6 : 10, 1.5); g.moveTo(x + 8, y + 9); g.lineTo(x + 11, y + 10.5); g.lineTo(x + 8, y + 12); g.fill(); return;
+    case 'spectrum': [5, 9, 3, 11, 7].forEach((h, i) => g.fillRect(x + 1 + i * 2.2, y + 12 - h, 1.6, h)); return;
+    case 'clock': g.arc(x + 6, y + 6, 5, 0, Math.PI * 2); g.stroke(); g.fillRect(x + 5.5, y + 2.5, 1.2, 4); g.fillRect(x + 5.5, y + 5.5, 3.5, 1.2); return;
+    case 'bt': g.moveTo(x + 3, y + 3.5); g.lineTo(x + 9, y + 8.5); g.lineTo(x + 6, y + 11); g.lineTo(x + 6, y + 1); g.lineTo(x + 9, y + 3.5); g.lineTo(x + 3, y + 8.5); g.stroke(); return;
+    case 'headphones': g.arc(x + 6, y + 7, 5, Math.PI, 0); g.stroke(); g.fillRect(x + 0.5, y + 7, 3, 5); g.fillRect(x + 8.5, y + 7, 3, 5); return;
+    case 'usb': g.moveTo(x + 6, y + 1); g.lineTo(x + 6, y + 11); g.moveTo(x + 6, y + 8); g.lineTo(x + 2, y + 5); g.moveTo(x + 6, y + 6); g.lineTo(x + 10, y + 3); g.stroke(); g.fillRect(x + 4.5, y + 10, 3, 2); return;
+    case 'moon': g.arc(x + 6, y + 6, 5, 0.6, Math.PI * 2 - 0.6, false); g.arc(x + 8.5, y + 4.5, 3.6, Math.PI * 2 - 0.9, 0.9, true); g.fill(); return;
+    case 'library': g.fillRect(x + 1, y + 1, 2, 11); g.fillRect(x + 4.5, y + 1, 2, 11); g.save(); g.translate(x + 9, y + 1); g.rotate(-0.3); g.fillRect(0, 0, 2, 11); g.restore(); return;
+    case 'home': g.moveTo(x + 6, y + 1); g.lineTo(x + 11.5, y + 6); g.lineTo(x + 0.5, y + 6); g.closePath(); g.fill(); g.fillRect(x + 2, y + 6, 8, 5.5); return;
     case 'warn':
       g.moveTo(x + 6, y + 1); g.lineTo(x + 11.5, y + 11); g.lineTo(x + 0.5, y + 11); g.closePath(); g.stroke();
       g.fillRect(x + 5.5, y + 4.5, 1.2, 3.5); g.fillRect(x + 5.5, y + 9, 1.2, 1.2); return;
@@ -395,9 +494,17 @@ function icon(g, name, x, y, col) {
  * ui/frame.c). h: { np, title, play, elapsed, vol } (np: Now Playing's header). */
 export function drawHeader(g, parts, c, h = {}) {
   const els = parts && parts.length ? parts : parseSections(BUILTIN_LAYOUTS.Modern).header;
-  themeFill(g, c, 'header_bg', 0, 0, 320, 20);
+  const H = hdrH(els);
+  themeFill(g, c, 'header_bg', 0, 0, 320, H - 1);
   g.fillStyle = c.divider;
-  g.fillRect(0, 19, 320, 1);
+  g.fillRect(0, H - 1, 320, 1);
+  for (const e of els) {                          // its boxes, frames, dotted rules (drawn before the parts)
+    if (e.kind !== 'box' && e.kind !== 'frame') continue;
+    const col = roleOf(c, e.color, c.divider);
+    if (e.kind === 'frame') { g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(e.x + 0.5, e.y + 0.5, e.w - 1, e.h - 1); }
+    else if (e.style === 'dots') dots(g, e.x, e.y, e.w, e.h, col);
+    else { g.fillStyle = col; g.fillRect(e.x, e.y, e.w, e.h); }
+  }
   g.textBaseline = 'alphabetic';
   g.textAlign = 'left';
   const ti = els.find((e) => e.kind === 'title') || { font: 'm13' };
@@ -407,15 +514,15 @@ export function drawHeader(g, parts, c, h = {}) {
   for (const e of els) {
     if (e.kind !== 'part') continue;
     if ((e.part === 'volume' && (rnp || !words.volume)) || e.part === 'lock' && !h.lock || e.part === 'play' && (h.np || !h.play)) continue;
-    const col = roleOf(c, e.color, c.text_dim), y = +(e.y ?? 14), gap = +(e.gap ?? 0);
-    if (e.part === 'battery') {
+    const col = roleOf(c, e.color, c.text_dim), y = +(e.y || 14), gap = +(e.gap ?? 0);
+    if (e.part === 'battery') {                   // (icons follow their baseline: the battery's top y - 9, the others' y - 10)
       x -= 19;
       g.strokeStyle = col; g.lineWidth = 1;
-      g.strokeRect(x + 0.5, 5.5, 16, 8);
-      g.fillStyle = col; g.fillRect(x + 17, 8, 2, 3); g.fillRect(x + 2, 7, 13, 5);
+      g.strokeRect(x + 0.5, y - 8.5, 16, 8);
+      g.fillStyle = col; g.fillRect(x + 17, y - 6, 2, 3); g.fillRect(x + 2, y - 7, 13, 5);
     } else if (e.part === 'output' || e.part === 'lock') {
       x -= gap;
-      icon(g, e.part === 'lock' ? 'lock' : 'speaker', x, 4, col);
+      icon(g, e.part === 'lock' ? 'lock' : 'speaker', x, y - 10, col);
     } else {
       const s = words[e.part] || '';
       g.font = cfont(e.font);
@@ -423,22 +530,29 @@ export function drawHeader(g, parts, c, h = {}) {
       x -= w + gap;
       g.fillStyle = e.part === 'volume' ? roleOf(c, e.color, c.text) : col;
       g.fillText(s, x, y);
-      if (e.part === 'play') { x -= 13; icon(g, 'play', x, 4, col); }
+      if (e.part === 'play') { x -= 13; icon(g, 'play', x, y - 10, col); }
     }
   }
   x -= 6;
-  const tcol = roleOf(c, ti.color, c.text), icol = roleOf(c, ti.on, c.text_dim), ty = +(ti.y ?? 14);
+  const tcol = roleOf(c, ti.color, c.text), icol = roleOf(c, ti.on, c.text_dim), ty = +(ti.y || 14);
+  const own = ti.x !== undefined && +ti.x !== 0;   // (x=: the words' own place; ix=, iy= the icon's)
+  const ix = own ? +(ti.ix || 0) : 5, iy = own ? +(ti.iy || 0) : 4, t0 = own ? +ti.x : 22;
   g.save();
-  g.beginPath(); g.rect(0, 0, Math.max(0, x), 20); g.clip();
+  g.beginPath(); g.rect(0, 0, Math.max(0, x), H); g.clip();
   g.font = cfont(ti.font);
   if (rnp) {
     icon(g, 'play', 5, 4, tcol);
     g.font = cfont(ti.font);
     g.fillStyle = tcol; g.fillText(`${(h.vol || '-12').replace('−', '-')}dB`, 22, ty);
   } else {
-    icon(g, h.np ? 'note' : 'section', 5, 4, icol);
+    icon(g, h.np ? 'note' : h.icon || 'section', ix, iy, icol);
+    const s = h.title ?? 'Library';
     g.font = cfont(ti.font);
-    g.fillStyle = tcol; g.fillText(h.title ?? 'Library', 22, ty);
+    g.fillStyle = tcol; g.fillText(s, t0, ty);
+    if (ti.count && h.count && !h.np) {          // (count=: the list's place, "3/17", at that baseline)
+      const tx = t0 + Math.ceil(g.measureText(s).width) + 6;
+      g.font = CANVAS_FONT.s8; g.fillStyle = c.text_dim; g.fillText(h.count, tx, +ti.count);
+    }
   }
   g.restore();
 }
@@ -460,19 +574,25 @@ function selection(g, b, handle) {                  // the selected element: das
 export function drawLayout(canvas, els, c, sel = -1, sample = SAMPLE, header = null) {
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.setTransform(canvas.width / 320, 0, 0, canvas.height / 170, 0, 0);
-  drawHeader(g, header, c, { np: true, title: '1 / 3', vol: '-12' });
   themeFill(g, c, 'background', 0, 20, 320, 150);
   let grow = 0, badgeX = 0;
   for (const e of els) {
     if (e.kind === 'box' || e.kind === 'frame') {
       const col = roleOf(c, e.color, c.text);
-      if (e.kind === 'box') { g.fillStyle = col; g.fillRect(e.x, e.y, e.w, e.h); }
+      if (e.kind === 'box') { if (e.style === 'dots') dots(g, e.x, e.y, e.w, e.h, col); else { g.fillStyle = col; g.fillRect(e.x, e.y, e.w, e.h); } }
       else { g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(e.x + 0.5, e.y + 0.5, e.w - 1, e.h - 1); }
+    } else if (e.kind === 'icon') {
+      if (e.name) icon(g, e.name, e.x, e.y, roleOf(c, e.color, c.text_dim));
     } else if (e.kind === 'cover') {
       sampleCover(g, e.x, e.y, e.w, c, e.tint === '1');
     } else if (e.kind === 'bar') {
       const f = Math.round(e.w * (e.barkind === 'volume' ? sample.volume : sample.progress));
-      if (e.style === 'outline') {
+      if (e.style === 'steps') {                  // (cells of 6 px, 2 apart, lit up to the fill)
+        for (let x = 0; x + 6 <= e.w; x += 8) {
+          g.fillStyle = x < f ? roleOf(c, e.color, c.bar_fill) : roleOf(c, e.track, c.surface);
+          g.fillRect(e.x + x, e.y, 6, e.h);
+        }
+      } else if (e.style === 'outline') {
         g.strokeStyle = roleOf(c, e.track, c.text);
         g.lineWidth = 1;
         g.strokeRect(e.x + 0.5, e.y + 0.5, e.w - 1, e.h - 1);
@@ -495,6 +615,10 @@ export function drawLayout(canvas, els, c, sel = -1, sample = SAMPLE, header = n
       g.textAlign = 'left';
       g.fillText(s, x + 3, e.y + 9);
       badgeX = x + w + 4;
+    } else if (e.kind === 'text' && segOf(e)) {
+      const s = e.text !== undefined && e.text !== '' ? e.text : sample[e.field] || '', sg = segOf(e);
+      const col = roleOf(c, e.color, c.text);
+      segDraw(g, e.x, +e.y + (e.flow === '1' ? grow : 0), sg.w, sg.h, sg.t, s, col, roleOf(c, e.track, c.surface));
     } else if (e.kind === 'text') {
       const s = e.text !== undefined && e.text !== '' ? e.text : sample[e.field] || '';
       const f = cfont(e.font || 'b13'), m = FONT_METRICS[e.font || 'b13'] || FONT_METRICS.b13;
@@ -520,7 +644,8 @@ export function drawLayout(canvas, els, c, sel = -1, sample = SAMPLE, header = n
       g.restore();
     }
   }
-  if (sel >= 0 && els[sel]) selection(g, boxOf(els[sel]), els[sel].kind !== 'badge');
+  drawHeader(g, header, c, { np: true, title: '1 / 3', vol: '-12' });   // (over the body, as the player's)
+  if (sel >= 0 && els[sel]) selection(g, boxOf(els[sel]), resizable(els[sel]));
 }
 
 const textW = (g, font, s) => { g.font = cfont(font); return Math.ceil(g.measureText(s).width); };
@@ -544,7 +669,10 @@ function drawRow(g, els, row, r, y, sel, c) {
   };
   for (const e of els) {
     const x = e.x, yb = y + e.y;
-    if (e.kind === 'select') { if (sel) selRow(g, c, roleOf(c, e.color, c.sel_bg), x, y + e.y, e.w, e.h); }
+    if (e.kind === 'select') {
+      if (sel && e.style === 'outline') { g.strokeStyle = roleOf(c, e.color, c.sel_bg); g.lineWidth = 1; g.strokeRect(x + 0.5, y + e.y + 0.5, e.w - 1, e.h - 1); }
+      else if (sel) selRow(g, c, roleOf(c, e.color, c.sel_bg), x, y + e.y, e.w, e.h);
+    }
     else if (e.kind === 'box') { g.fillStyle = roleOf(c, e.color, c.divider); g.fillRect(x, y + e.y, e.w, e.h); }
     else if (e.kind === 'frame') { g.strokeStyle = roleOf(c, e.color, c.divider); g.lineWidth = 1; g.strokeRect(x + 0.5, y + e.y + 0.5, e.w - 1, e.h - 1); }
     else if (e.kind === 'mark') {
@@ -559,14 +687,14 @@ function drawRow(g, els, row, r, y, sel, c) {
       } else if (r.icon && e.icons !== '0') icon(g, 'section', x, yb, base);
     } else if (e.kind === 'value' && r.v) {
       const vx = vleft + +(e.gap ?? 0);
-      clipText(e.font, r.v, vx, yb, e.x + e.w - take - vx, sel ? c.sel_text : r.off ? c.text_off : roleOf(c, e.color, c.value || c.accent));
+      clipText(e.font, r.v, vx, yb, e.x + e.w - take - vx, sel ? roleOf(c, e.on, c.sel_text) : r.off ? c.text_off : roleOf(c, e.color, c.value || c.accent));
     } else if (e.kind === 'label') {
       let lx = x;
       const rr = Math.min(e.x + e.w - take, vleft);
       if (e.after && markR >= 0 && lx < markR + +e.after) lx = markR + +e.after;
-      clipText(r.bold && e.bold ? e.bold : e.font, r.t, lx, yb, rr - lx, sel ? c.sel_text : r.off ? c.text_off : roleOf(c, e.color, c.text));
+      clipText(r.bold && e.bold ? e.bold : e.font, r.t, lx, yb, rr - lx, sel ? roleOf(c, e.on, c.sel_text) : r.off ? c.text_off : roleOf(c, e.color, c.text));
     } else if (e.kind === 'chev' && r.chev) {
-      const col = sel ? c.sel_text : roleOf(c, e.color, c.text_dim);
+      const col = sel ? roleOf(c, e.on, c.sel_text) : roleOf(c, e.color, c.text_dim);
       if (e.style === 'text') clipText(e.font, '>', x, yb, 9, col);
       else icon(g, 'chev', x, yb, col);
     }
@@ -578,25 +706,25 @@ function drawRow(g, els, row, r, y, sel, c) {
 export function drawList(canvas, list, header, c, sel = -1, rows = SAMPLE_ROWS) {
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.setTransform(canvas.width / 320, 0, 0, canvas.height / 170, 0, 0);
-  drawHeader(g, header, c, { title: 'Library', play: 1, elapsed: '0:03' });
   themeFill(g, c, 'background', 0, 20, 320, 150);
-  const row = list.row || 21, nr = Math.min(8, Math.floor(LIST_H / row)), els = list.els;
-  for (let s = 0; s < nr && s < rows.length; s++) drawRow(g, els, row, rows[s], LIST_Y + s * row, s === 0, c);
+  const LY = listY(header), row = list.row || 21, nr = listRows(header, row), els = list.els;
+  for (let s = 0; s < nr && s < rows.length; s++) drawRow(g, els, row, rows[s], LY + s * row, s === 0, c);
   const sc = els.find((e) => e.kind === 'scroll'), h = nr * row;
   if (sc) {
     const th = Math.max(8, Math.round((h - 6) * nr / (rows.length + 6)));
     if (sc.style === 'outline') {
       g.strokeStyle = roleOf(c, sc.track ?? sc.on, c.text); g.lineWidth = 1;
-      g.strokeRect(sc.x + 0.5, LIST_Y + 1.5, 5, h - 3);
-      g.fillStyle = roleOf(c, sc.color, c.text); g.fillRect(sc.x + 2, LIST_Y + 3, 2, th);
+      g.strokeRect(sc.x + 0.5, LY + 1.5, 5, h - 3);
+      g.fillStyle = roleOf(c, sc.color, c.text); g.fillRect(sc.x + 2, LY + 3, 2, th);
     } else {
-      g.fillStyle = roleOf(c, sc.track ?? sc.on, c.divider); g.fillRect(sc.x + 1, LIST_Y + 2, 1, h - 4);
-      g.fillStyle = roleOf(c, sc.color, c.scroll || c.text_dim); g.fillRect(sc.x, LIST_Y + 2, 3, th);
+      g.fillStyle = roleOf(c, sc.track ?? sc.on, c.divider); g.fillRect(sc.x + 1, LY + 2, 1, h - 4);
+      g.fillStyle = roleOf(c, sc.color, c.scroll || c.text_dim); g.fillRect(sc.x, LY + 2, 3, th);
     }
   }
+  drawHeader(g, header, c, { title: 'Library', play: 1, elapsed: '0:03', count: `1/${rows.length + 9}`, icon: 'library' });
   if (sel >= 0 && els[sel]) {
     const b = boxOf(els[sel], row);
-    selection(g, { ...b, y: b.y + LIST_Y }, resizable(els[sel]));
+    selection(g, { ...b, y: b.y + LY }, resizable(els[sel]));
   }
 }
 
@@ -680,9 +808,16 @@ function drawEls(g, els, c, x, dy = 0) {
     const col = e.color === 'tone' ? x.tone : roleOf(c, e.color, e.kind === 'box' || e.kind === 'frame' ? c.divider : c.text);
     if (e.kind === 'box') {
       if (e.field && !wordsOf(e)) continue;
-      g.fillStyle = col; g.fillRect(e.x, y, e.w, +e.h + (e.stretch === '1' ? grow : 0));
+      if (e.style === 'dots') dots(g, e.x, y, e.w, +e.h + (e.stretch === '1' ? grow : 0), col);
+      else { g.fillStyle = col; g.fillRect(e.x, y, e.w, +e.h + (e.stretch === '1' ? grow : 0)); }
     } else if (e.kind === 'frame') { g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(e.x + 0.5, y + 0.5, e.w - 1, e.h - 1); }
-    else if (e.kind === 'icon') { if (x.icon) icon(g, x.icon, e.x, y, e.color ? col : x.iconC); }
+    else if (e.kind === 'icon') {
+      if (e.name) icon(g, e.name, e.x, y, roleOf(c, e.color, c.text_dim));
+      else if (x.icon) icon(g, x.icon, e.x, y, e.color ? col : x.iconC);
+    } else if (e.kind === 'text' && segOf(e)) {
+      const s = wordsOf(e), sg = segOf(e);
+      if (s) segDraw(g, e.x, y, sg.w, sg.h, sg.t, s, col, roleOf(c, e.track, c.surface));
+    }
     else if (e.kind === 'bar' && e.barkind === 'spectrum') {
       const p = Math.max(2, Math.floor(e.w / 24)), steps = e.style === 'steps', bars = SCREEN_SAMPLE.spectrum.bars;
       g.fillStyle = roleOf(c, e.back, c.background); g.fillRect(e.x, y, p * 24, e.h);
@@ -766,14 +901,13 @@ export function drawScreen(canvas, id, sec, header, list, c, sel = -1) {
     themeFill(g, c, 'background', 0, 0, 320, 170);
     if (idle.photo) g.drawImage(idle.photo, 0, 0, 320, 170);
   } else {
-    drawHeader(g, header, c, S.np ? { np: true, title: S.title, vol: '-12' } : { title: S.title });
     themeFill(g, c, 'background', 0, 20, 320, 150);
   }
   const els = id === 'info' ? sec.els : sec;
   if (id === 'question') {
     drawEls(g, els, c, { words: S.words, icon: 'warn', iconC: c.warn, tone: c.warn });
     const rows = [{ icon: 1, t: 'Restore defaults' }, { icon: 1, t: 'Keep my settings' }];
-    rows.forEach((r, i) => drawRow(g, list.els, list.row, r, 64 + i * list.row, i === 1, c));
+    rows.forEach((r, i) => drawRow(g, list.els, list.row, r, listY(header) + 43 + i * list.row, i === 1, c));
   } else if (id === 'slider') {
     drawEls(g, els, c, { ...S, tone: c.text });
   } else if (id === 'info') {
@@ -789,6 +923,7 @@ export function drawScreen(canvas, id, sec, header, list, c, sel = -1) {
       g.textAlign = 'right'; g.fillStyle = c.text_dim; g.fillText('-2:31', 312, 163);
     }
   }
+  if (!S.full) drawHeader(g, header, c, S.np ? { np: true, title: S.title, vol: '-12' } : { title: S.title });
   if (sel >= 0 && els[sel]) selection(g, boxOf(els[sel]), resizable(els[sel]));
 }
 
@@ -800,7 +935,7 @@ export function newScreenElement(kind, id) {
     case 'box': return { kind, x: 20, y: 60, w: 280, h: 2, color: 'divider' };
     case 'frame': return { kind, x: 20, y: 60, w: 280, h: 40, color: 'divider' };
     case 'bar': return { kind, x: 20, y: 110, w: 280, h: 8, barkind: id === 'spectrum' ? 'spectrum' : id === 'eq' ? 'eq' : 'level' };
-    case 'icon': return { kind, x: 10, y: 28, w: 0, h: 0 };
+    case 'icon': return id === 'question' ? { kind, x: 10, y: 28, w: 0, h: 0 } : { kind, x: 10, y: 28, w: 0, h: 0, name: 'note' };
     default: return null;
   }
 }
@@ -825,6 +960,7 @@ export function newElement(kind) {
     case 'frame': return { kind, x: 100, y: 60, w: 120, h: 40, color: 'divider' };
     case 'bar': return { kind, x: 8, y: 150, w: 304, h: 4, barkind: 'progress', style: 'line' };
     case 'badge': return { kind, x: 120, y: 110, w: 0, h: 0, field: 'codec', style: 'fill' };
+    case 'icon': return { kind, x: 10, y: 30, w: 0, h: 0, name: 'note' };
     default: return null;
   }
 }
