@@ -19,7 +19,7 @@ import { lintBundle } from './gallerylint.js';
 import { themeDirOf, downloadNames, FOLDER_MAX, fileKind, nameFromFile } from './gallery.js';
 import { installBundle } from './install.js';
 import { shareHtml, setupShare, loadMe } from './account.js';
-import { PHOTO_DIR, PHOTO_FADE, photoFile, renderPhoto, loadPicture, photoJpeg } from './photo.js';
+import { PHOTO_DIR, PHOTO_FADE, ZOOM_MAX, photoFile, renderPhoto, loadPicture, photoJpeg } from './photo.js';
 import { setIdlePhoto } from './layouts.js';
 
 const DRAFT_KEY = 'gilbs-land.draft';
@@ -99,7 +99,7 @@ function sharePayload() {
     theme: bun.theme === 'builtin' ? { builtin: builtinName() } : { text: themeText() },
     layout: bun.layout === 'own' ? { text: layoutText() } : { builtin: true },
     preview: cv.toDataURL('image/png'),
-    ...(photo.p && photo.img?.complete ? { photo: photoJpeg(photo.img, photo.p) } : {}) };
+    ...(photo.p && photo.img?.complete ? { photo: photoJpeg(photo.img, photo.p, rawColors()) } : {}) };
 }
 
 /** A gallery bundle into the editor (the gallery's Remix): its colours (or built-in theme) and layout (or
@@ -144,13 +144,18 @@ export function remixFrom(b) {
 // ---- the idle screen's photo (photo.js): { src (a JPEG data URL), x, y, fade } or null; kept in this browser
 // on its own (not in Undo's steps); rendered as the player shows it into the preview (layouts.js setIdlePhoto) ----
 const PHOTO_KEY = 'gilbs-land.photo';
-const photo = { p: null, img: null, out: null };
+const photo = { p: null, img: null, out: null, key: '' };
 function photoSave() {
   try { if (photo.p) localStorage.setItem(PHOTO_KEY, JSON.stringify(photo.p)); else localStorage.removeItem(PHOTO_KEY); }
   catch { /* (too big for this browser's storage: kept until the page closes) */ }
 }
-function photoRender() {
-  photo.out = photo.p && photo.img?.complete ? renderPhoto(photo.img, photo.p) : null;
+function photoRender() {                          // (again when the settings, or a tinted one's colours, change)
+  const c = photo.p?.tint ? rawColors() : null;
+  const key = photo.p && photo.img?.complete ? JSON.stringify([photo.p.x, photo.p.y, photo.p.fade, photo.p.zoom, photo.p.tint,
+    photo.img.src.length, c && [c.background, c.text]]) : '';
+  if (key && key === photo.key && photo.out) return;
+  photo.key = key;
+  photo.out = key ? renderPhoto(photo.img, photo.p, c) : null;
   setIdlePhoto(photo.out?.canvas);
 }
 function photoSet(p) {
@@ -179,7 +184,11 @@ function photoBlock() {
     ${p ? `<label class="field">Fade <span class="faint">${pct(p.fade)}%</span>
         <input type="range" id="bc-photo-fade" min="0" max="0.8" step="0.05" value="${p.fade}"></label>
       <label class="field">Left – right <input type="range" id="bc-photo-x" min="0" max="1" step="0.01" value="${p.x}"></label>
-      <label class="field">Up – down <input type="range" id="bc-photo-y" min="0" max="1" step="0.01" value="${p.y}"></label>` : ''}`;
+      <label class="field">Up – down <input type="range" id="bc-photo-y" min="0" max="1" step="0.01" value="${p.y}"></label>
+      <label class="field">Zoom <span class="faint">${(p.zoom || 1).toFixed(1)}×</span>
+        <input type="range" id="bc-photo-zoom" min="1" max="${ZOOM_MAX}" step="0.05" value="${p.zoom || 1}"></label>
+      <label class="row" style="gap:8px;font-size:13px"><input type="checkbox" id="bc-photo-tint" ${p.tint ? 'checked' : ''}>
+        In the theme’s colours <span class="faint">(its background and text; the fade then goes toward the background)</span></label>` : ''}`;
 }
 
 // ---- the draft, kept in this browser; and Undo / Redo (the same snapshot) ----
@@ -477,6 +486,8 @@ function stage() {
       style="cursor:${own && bun.screen !== 'header' ? 'crosshair' : 'default'}" aria-label="The ${esc(bun.screen)} screen in this bundle"></canvas>
       ${spots ? '<div class="spots" id="bc-spots"></div>' : ''}</div></div>
     ${covers || nums ? `<div class="under-preview">${covers}${nums}</div>` : ''}
+    ${bun.screen === 'idle' && bun.tab !== 'colours' ? `<p class="hint">${photo.p ? 'The photo behind the clock' : 'A photo behind the clock'}:
+      <button type="button" class="btn small ghost" data-bc-photo>${photo.p ? 'Change the photo' : 'Add a photo'} (in Colours) →</button></p>` : ''}
     ${own ? `<div class="tools">${layoutUnder()}</div>`
     : `<p class="hint">The built-in layout in your colours. To move things around, choose <b>My own layout</b> in the Layout step.</p>`}`;
 }
@@ -696,6 +707,7 @@ export function setupBundle() {
       return;
     }
     const L = layEd, col = shownColors(), sel = bun.layout === 'own' ? L.sel : -1;
+    if (photo.p?.tint) photoRender();                  // (a tinted photo follows the colours)
     setIdlePhoto(photo.out?.canvas);
     const paint = (c) => {
       if (L.screen === 'np') drawLayout(cv, L.els, c, sel, undefined, L.header);
@@ -840,6 +852,11 @@ export function setupBundle() {
     });
   }
   $('bc-photo-btn')?.addEventListener('click', () => $('bc-photo').click());
+  document.querySelector('[data-bc-photo]')?.addEventListener('click', () => {   // (the Idle screen's link: to the photo, in Colours)
+    bun.tab = 'colours';
+    render();
+    document.getElementById('bc-photo-btn')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
   $('bc-photo')?.addEventListener('change', async (ev) => {
     const f = ev.target.files?.[0];
     if (!f) return;
@@ -850,13 +867,20 @@ export function setupBundle() {
     } catch { status('That picture couldn’t be read.'); }
   });
   $('bc-photo-rm')?.addEventListener('click', () => { photoSet(null); render(); });
-  for (const [id, k] of [['bc-photo-fade', 'fade'], ['bc-photo-x', 'x'], ['bc-photo-y', 'y']]) {
+  $('bc-photo-tint')?.addEventListener('change', (ev) => {
+    photo.p = { ...photo.p, tint: ev.target.checked || undefined };
+    photoRender();
+    photoSave();
+    render();
+  });
+  for (const [id, k] of [['bc-photo-fade', 'fade'], ['bc-photo-x', 'x'], ['bc-photo-y', 'y'], ['bc-photo-zoom', 'zoom']]) {
     $(id)?.addEventListener('input', (ev) => {
       photo.p = { ...photo.p, [k]: +ev.target.value };
       photoRender();
       draw();
       const lbl = ev.target.closest('label')?.querySelector('.faint');
       if (k === 'fade' && lbl) lbl.textContent = `${Math.round(photo.p.fade * 100)}%`;
+      if (k === 'zoom' && lbl) lbl.textContent = `${photo.p.zoom.toFixed(1)}×`;
     });
     $(id)?.addEventListener('change', photoSave);
   }

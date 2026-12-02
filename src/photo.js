@@ -34,22 +34,56 @@ export function photoPixels(data, fade = PHOTO_FADE) {
   return { bytes, shown };
 }
 
-/** The crop: the part of an iw x ih picture that fills the screen, at pos (0..1 each way): [sx, sy, sw, sh]. */
-export function photoCrop(iw, ih, px = 0.5, py = 0.5) {
-  const s = Math.max(PHOTO_W / iw, PHOTO_H / ih), sw = PHOTO_W / s, sh = PHOTO_H / s;
+export const ZOOM_MAX = 4;
+
+/** The crop: the part of an iw x ih picture that fills the screen, at pos (0..1 each way) and zoom (1: the
+ * whole picture's width or height, up to ZOOM_MAX): [sx, sy, sw, sh]. */
+export function photoCrop(iw, ih, px = 0.5, py = 0.5, zoom = 1) {
+  const z = Math.min(ZOOM_MAX, Math.max(1, +zoom || 1));
+  const s = Math.max(PHOTO_W / iw, PHOTO_H / ih) * z, sw = PHOTO_W / s, sh = PHOTO_H / s;
   return [(iw - sw) * px, (ih - sh) * py, sw, sh];
 }
 
-/** In the browser: the photo as the player shows it, from an <img> and its settings: { canvas, bytes }. */
-export function renderPhoto(img, p) {
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(String(h).slice(i, i + 2), 16) || 0);
+const lum = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+
+/**
+ * In the theme's colours (p.tint, an option): each pixel's brightness from the theme's darker colour to its
+ * lighter one (its background and text: Retro's glass and ink), then faded toward the background, so the
+ * clock reads as on a plain screen. RGBA pixels, in place.
+ */
+export function photoTint(data, colors, fade = PHOTO_FADE) {
+  const bg = hexRgb(colors.background), fg = hexRgb(colors.text);
+  const [dark, light] = lum(bg) <= lum(fg) ? [bg, fg] : [fg, bg];
+  const f = Math.min(1, Math.max(0, fade));
+  for (let i = 0; i < data.length; i += 4) {
+    const l = (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) / 255;
+    for (let k = 0; k < 3; k++) {
+      const v = dark[k] + (light[k] - dark[k]) * l;
+      data[i + k] = Math.round(v + (bg[k] - v) * f);
+    }
+  }
+}
+
+// the crop drawn on a 320 x 170 canvas: [canvas, context]
+function cropped(img, p) {
   const cv = document.createElement('canvas');
   cv.width = PHOTO_W;
   cv.height = PHOTO_H;
   const g = cv.getContext('2d', { willReadFrequently: true });
-  const [sx, sy, sw, sh] = photoCrop(img.naturalWidth || img.width, img.naturalHeight || img.height, p.x, p.y);
+  const [sx, sy, sw, sh] = photoCrop(img.naturalWidth || img.width, img.naturalHeight || img.height, p.x, p.y, p.zoom);
   g.drawImage(img, sx, sy, sw, sh, 0, 0, PHOTO_W, PHOTO_H);
+  return [cv, g];
+}
+
+/** In the browser: the photo as the player shows it, from an <img>, its settings and the theme's colours
+ * (for p.tint): { canvas, bytes }. */
+export function renderPhoto(img, p, colors = null) {
+  const [cv, g] = cropped(img, p);
   const im = g.getImageData(0, 0, PHOTO_W, PHOTO_H);
-  const { bytes, shown } = photoPixels(im.data, p.fade);
+  const tint = p.tint && colors;
+  if (tint) photoTint(im.data, colors, p.fade);
+  const { bytes, shown } = photoPixels(im.data, tint ? 0 : p.fade);
   im.data.set(shown);
   g.putImageData(im, 0, 0);
   return { canvas: cv, bytes };
@@ -69,15 +103,16 @@ export async function loadPicture(file) {
 
 /** For sharing: the crop, faded but not yet dithered, as a small JPEG data URL (the server keeps it; installing
  * dithers it: photoFromUrl). */
-export function photoJpeg(img, p) {
-  const cv = document.createElement('canvas');
-  cv.width = PHOTO_W;
-  cv.height = PHOTO_H;
-  const g = cv.getContext('2d');
-  const [sx, sy, sw, sh] = photoCrop(img.naturalWidth || img.width, img.naturalHeight || img.height, p.x, p.y);
-  g.drawImage(img, sx, sy, sw, sh, 0, 0, PHOTO_W, PHOTO_H);
-  g.fillStyle = `rgba(0,0,0,${Math.min(1, Math.max(0, p.fade))})`;   // (the fade: toward black, as photoPixels)
-  g.fillRect(0, 0, PHOTO_W, PHOTO_H);
+export function photoJpeg(img, p, colors = null) {
+  const [cv, g] = cropped(img, p);
+  if (p.tint && colors) {                                // (in the theme's colours, faded toward its background)
+    const im = g.getImageData(0, 0, PHOTO_W, PHOTO_H);
+    photoTint(im.data, colors, p.fade);
+    g.putImageData(im, 0, 0);
+  } else {
+    g.fillStyle = `rgba(0,0,0,${Math.min(1, Math.max(0, p.fade))})`;   // (the fade: toward black, as photoPixels)
+    g.fillRect(0, 0, PHOTO_W, PHOTO_H);
+  }
   for (const q of [0.92, 0.8, 0.65, 0.5]) {
     const url = cv.toDataURL('image/jpeg', q);
     if (url.length * 0.75 < 70 * 1024) return url;
