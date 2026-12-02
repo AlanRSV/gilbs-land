@@ -17,6 +17,7 @@ const USERS = {
   outsider: { id: old(Date.UTC(2020, 2, 1)), username: 'outsider', roles: null },
   admin: { id: old(Date.UTC(2019, 0, 1)), username: 'aranrv', roles: [] },
   young: { id: old(Date.now() - 86400e3), username: 'new', roles: [] },
+  sheetmaker: { id: old(Date.UTC(2020, 3, 1)), username: 'sheetmaker', roles: ['ROLE'] },
 };
 const calls = [];
 let fake, app, base, dataDir, cfg, msgN = 0;
@@ -319,4 +320,19 @@ test('an idle screen photo goes along: shown to the admin, served once live, dro
   const after = (await (await api('', '/api/bundles')).json()).find((b) => b.id === up.id);
   assert.equal(after.photo, null);
   assert.equal((await fetch(`${base}/api/bundles/${up.id}/photo.jpg`)).status, 404);
+});
+
+test('the preview can be the Colour check sheet, a JPEG: kept, served and posted as one', async () => {
+  const k = await signIn('sheetmaker'), a = await signIn('admin');
+  const SHEET = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(100 * 1024)]).toString('base64');
+  assert.equal((await api(k, '/api/uploads', 'POST', bundle('Sheet One', { preview: 'data:image/jpeg;base64,AAAA' }))).status, 400, 'not a JPEG');
+  const big = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(260 * 1024)]).toString('base64');
+  assert.equal((await api(k, '/api/uploads', 'POST', bundle('Sheet One', { preview: big }))).status, 400, 'too big');
+  const r = await api(k, '/api/uploads', 'POST', bundle('Sheet One', { preview: SHEET }));
+  assert.equal(r.status, 201);
+  const up = await r.json();
+  assert.equal((await api(a, `/admin/preview/${up.id}`)).headers.get('content-type'), 'image/jpeg');
+  assert.ok(calls.some((c) => c.body.includes('Sheet One') && c.body.includes('preview.jpg')), 'posted as preview.jpg');
+  await api(a, `/admin/approve/${up.id}`, 'POST', {});
+  assert.equal((await fetch(`${base}/api/bundles/${up.id}/preview.png`)).headers.get('content-type'), 'image/jpeg');
 });

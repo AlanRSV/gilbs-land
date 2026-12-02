@@ -44,12 +44,15 @@ export async function membership(cfg, access) {
   return { member: true, roles: (m.roles || []).map(String) };
 }
 
-/** A message's body: with a PNG, as an attachment (multipart). */
+/** A preview's file name: preview.jpg for the sheet (a JPEG), preview.png for one from before it. */
+export const previewName = (buf) => (buf[0] === 0xFF && buf[1] === 0xD8 ? 'preview.jpg' : 'preview.png');
+
+/** A message's body: with a preview picture, as an attachment (multipart). */
 function messageBody(payload, png) {
   if (!png) return { body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } };
-  const body = new FormData();
-  body.append('payload_json', JSON.stringify({ ...payload, attachments: [{ id: 0, filename: 'preview.png' }] }));
-  body.append('files[0]', new Blob([png], { type: 'image/png' }), 'preview.png');
+  const body = new FormData(), name = previewName(png);
+  body.append('payload_json', JSON.stringify({ ...payload, attachments: [{ id: 0, filename: name }] }));
+  body.append('files[0]', new Blob([png], { type: name.endsWith('.jpg') ? 'image/jpeg' : 'image/png' }), name);
   return { body, headers: {} };
 }
 

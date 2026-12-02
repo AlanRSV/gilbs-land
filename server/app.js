@@ -23,6 +23,7 @@ const TYPES = {
 };
 const SECURITY = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' };
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const imageType = (buf) => (buf[0] === 0xFF && buf[1] === 0xD8 ? 'image/jpeg' : 'image/png');   // (a preview: the sheet's JPEG, or an older PNG)
 const MIN_FIRMWARE = 'v2026.11.25';
 const INVITE = 'https://discord.gg/v25caFa5RT';
 
@@ -82,7 +83,7 @@ export function createApp(cfg) {
     }
     return Buffer.concat(chunks);
   }
-  async function body(req, max = 256 * 1024) {        // (a preview PNG and an idle photo JPEG, both base64)
+  async function body(req, max = 640 * 1024) {        // (a preview picture and an idle photo JPEG, both base64)
     const raw = await rawBody(req, max);
     try { return JSON.parse(raw.toString('utf8') || '{}'); } catch { throw Object.assign(new Error('not JSON'), { code: 400 }); }
   }
@@ -152,10 +153,13 @@ export function createApp(cfg) {
     const name = String(p.name ?? '');
     const lint = lintBundle({ name, look, theme, layout }, takenNames(except));
     if (lint.errors.length) bad('Fix the files first.', lint.errors);
-    let png = null;
+    let png = null;                                       // the preview: a small PNG (before the sheet), or the sheet's JPEG
     if (typeof p.preview === 'string' && p.preview.startsWith('data:image/png;base64,')) {
       png = Buffer.from(p.preview.slice(22), 'base64');
       if (png.length > 60 * 1024 || !png.subarray(0, 8).equals(PNG_SIG)) bad('The preview picture is not a small PNG.');
+    } else if (typeof p.preview === 'string' && p.preview.startsWith('data:image/jpeg;base64,')) {
+      png = Buffer.from(p.preview.slice(23), 'base64');
+      if (png.length > 240 * 1024 || !(png[0] === 0xFF && png[1] === 0xD8 && png[2] === 0xFF)) bad('The preview picture is not a small JPEG.');
     }
     let jpg = null;                                       // the idle screen's photo: a small JPEG (photo.js), or none
     if (typeof p.photo === 'string' && p.photo.startsWith('data:image/jpeg;base64,')) {
@@ -201,7 +205,7 @@ export function createApp(cfg) {
       embeds: [{ title: b.name, url: `${cfg.baseUrl}/#gallery/${b.id}`, description: b.about || undefined, color: accentOf(b),
         fields: [{ name: 'Look', value: b.look === 'retro' ? 'Retro' : 'Modern', inline: true },
           { name: 'Layout', value: b.layout.text != null ? 'Its own' : 'Built-in', inline: true }],
-        ...(png ? { image: { url: 'attachment://preview.png' } } : {}) }],
+        ...(png ? { image: { url: `attachment://${discord.previewName(png)}` } } : {}) }],
     }, png, true);
     return msg?.id || null;
   }
@@ -298,7 +302,8 @@ export function createApp(cfg) {
 body{margin:0;background:#0a0a0a;color:#f2f2f2;font:15px/1.5 Inter,system-ui,sans-serif;padding:24px;max-width:1000px;margin:auto}
 h1{margin:0 0 4px}article{display:flex;gap:18px;flex-wrap:wrap;background:#141414;border:1px solid #2a2a2a;border-radius:14px;padding:16px;margin:14px 0}
 article img{width:320px;max-width:100%;height:auto;image-rendering:pixelated;border-radius:8px;background:#000;display:block}
-.pics{display:flex;flex-direction:column;gap:6px;align-self:flex-start}.pics small{color:#999;max-width:320px}
+.pics{display:flex;flex-direction:column;gap:6px;align-self:flex-start;max-width:100%}.pics small{color:#999;max-width:320px}
+.pics img:first-child{width:646px}
 article>div{flex:1 1 300px;min-width:0}h2{margin:0;font-size:18px}small{color:#999;font-weight:400}p{margin:6px 0}
 pre{background:#000;border:1px solid #2a2a2a;padding:8px;border-radius:8px;max-height:200px;overflow:auto;font-size:12px}
 button{background:#f2f2f2;color:#0a0a0a;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
@@ -364,7 +369,7 @@ document.addEventListener('click', async (e) => {
     }
     if ((mt = p.match(/^\/api\/bundles\/([a-z0-9]+)\/preview\.png$/)) && m === 'GET') {
       const b = store.bundles.get(mt[1]), png = b && b.status === 'live' ? store.getPreview(b.id) : null;
-      return png ? send(res, 200, png, 'image/png', { 'Cache-Control': 'public, max-age=300' }) : notFound(res);
+      return png ? send(res, 200, png, imageType(png), { 'Cache-Control': 'public, max-age=300' }) : notFound(res);
     }
 
     // sign-in
@@ -503,7 +508,7 @@ document.addEventListener('click', async (e) => {
       }
       if ((mt = p.match(/^\/admin\/preview\/([a-z0-9]+)$/)) && m === 'GET') {
         const png = store.getPreview(mt[1], url.searchParams.get('next') === '1') || store.getPreview(mt[1]);
-        return png ? send(res, 200, png, 'image/png') : notFound(res);
+        return png ? send(res, 200, png, imageType(png)) : notFound(res);
       }
       if ((mt = p.match(/^\/admin\/(approve|reject|remove)\/([a-z0-9]+)$/)) && m === 'POST') {
         const b = store.bundles.get(mt[2]);

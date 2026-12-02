@@ -87,18 +87,47 @@ export function startFromStarter(look, name) {
   bun.name = `${name} copy`.replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 23);
 }
 
-/** What the share box uploads: the bundle as the server's checks take it, with a 320 x 170 picture of its
- *  Now Playing (the gallery's card and the Discord post). */
+/** One of the layout's screens (its id: np, list, header, or one of LAY_SCREENS) on a canvas, in colours c. */
+function paintScreen(to, scr, c, s = -1) {
+  const L = layEd;
+  if (scr === 'np') drawLayout(to, L.els, c, s, undefined, L.header);
+  else if (isOther(scr)) drawScreen(to, scr, L[scr], L.header, L.list, c, s);
+  else drawList(to, L.list, L.header, c, scr === 'list' ? s : -1);
+}
+
+/** The shared picture (Approvals, the Discord posts): the Colour check's screens 2 by 2 at twice the player's
+ *  size, with the picked cover and the idle photo, as a JPEG data URL under 230 KB (the server's limit: 240). */
+function shareSheet() {
+  const W = PREVIEW_W * 2, H = PREVIEW_H * 2, G = 12;
+  const out = document.createElement('canvas');
+  out.width = 2 * W + G;
+  out.height = 2 * H + G;
+  const g = out.getContext('2d');
+  g.fillStyle = '#0a0a0a';
+  g.fillRect(0, 0, out.width, out.height);
+  const col = shownColors();
+  if (photo.p) photoRender();
+  setIdlePhoto(photo.out?.canvas);
+  CHECK_SCREENS.forEach(([id], i) => {
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    paintScreen(cv, id, col);
+    g.drawImage(cv, (i % 2) * (W + G), (i >> 1) * (H + G));
+  });
+  for (const q of [0.9, 0.82, 0.72, 0.6]) {
+    const url = out.toDataURL('image/jpeg', q);
+    if (url.length * 0.75 < 230 * 1024) return url;
+  }
+  return out.toDataURL('image/jpeg', 0.5);
+}
+
+/** What the share box uploads: the bundle as the server's checks take it, with its picture (shareSheet). */
 function sharePayload() {
-  const cv = document.createElement('canvas');
-  cv.width = 320;
-  cv.height = 170;
-  const p = layEd;
-  withCover(coverPick() === 'mine' ? 'stripes' : coverPick(), () => drawLayout(cv, p.els, shownColors(), -1, undefined, p.header));
   return { look: bun.look, name: bun.name,
     theme: bun.theme === 'builtin' ? { builtin: builtinName() } : { text: themeText() },
     layout: bun.layout === 'own' ? { text: layoutText() } : { builtin: true },
-    preview: cv.toDataURL('image/png'),
+    preview: shareSheet(),
     ...(photo.p && photo.img?.complete ? { photo: photoJpeg(photo.img, photo.p, rawColors()) } : {}) };
 }
 
@@ -703,11 +732,7 @@ export function setupBundle() {
     const L = layEd, col = shownColors(), sel = bun.layout === 'own' ? L.sel : -1;
     if (photo.p) photoRender();                        // (it follows the colours: round it, or all of it when tinted)
     setIdlePhoto(photo.out?.canvas);
-    const paintOn = (to, scr, c, s) => {
-      if (scr === 'np') drawLayout(to, L.els, c, s, undefined, L.header);
-      else if (isOther(scr)) drawScreen(to, scr, L[scr], L.header, L.list, c, s);
-      else drawList(to, L.list, L.header, c, scr === 'list' ? s : -1);
-    };
+    const paintOn = paintScreen;
     if (bun.screen === 'check') {                      // (the layout's own screens, its cover and photo: as the player)
       for (const x of ed.querySelectorAll('[data-bc-check]')) paintOn(x, x.dataset.bcCheck, col, -1);
       return;
