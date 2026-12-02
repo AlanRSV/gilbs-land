@@ -51,7 +51,7 @@ function view(b) {
     else raw = parseThemeFile(b.themeText).colors;
   } else if (b.look === 'retro') raw = retroDerive(RETRO_BUILTINS.find((x) => x.name === b.themeBuiltin) || RETRO_BUILTINS[0]);
   else raw = (BUILTINS.find((x) => x.name === b.themeBuiltin) || BUILTINS[0]).colors;
-  const colors = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, shown(v)]));
+  const colors = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, /^#/.test(v) ? shown(v) : v]));   // (sel_style: a word)
   const parts = fullLayout(b.layoutText ?? BUILTIN_LAYOUTS[lookName(b.look)], lookName(b.look));
   const v = { raw, colors, parts, dark: isDark(colors.background) };
   cache.set(b.id, v);

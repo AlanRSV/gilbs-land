@@ -272,7 +272,7 @@ function drawRetroNp(g, c) {
 /** Draw screen `which` of a theme (colours as #RRGGBB) on a canvas, at its size (any scale). */
 export function drawPreview(canvas, which, colors) {
   const g = canvas.getContext('2d');
-  const c = Object.fromEntries(Object.entries(colors).map(([k, v]) => [k, shown(v)]));
+  const c = Object.fromEntries(Object.entries(colors).map(([k, v]) => [k, /^#/.test(v) ? shown(v) : v]));   // (sel_style: a word)
   g.setTransform(canvas.width / PREVIEW_W, 0, 0, canvas.height / PREVIEW_H, 0, 0);
   g.fillStyle = c.background;
   g.fillRect(0, 0, PREVIEW_W, PREVIEW_H);
