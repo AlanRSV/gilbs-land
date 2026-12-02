@@ -1,7 +1,7 @@
 // The idle screen's photo (photo.js): the .RGB file as the firmware reads it (ui/idle.c, the splash's format).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { photoPixels, photoCrop, photoTint, PHOTO_W, PHOTO_H, PHOTO_BYTES, photoFile, ZOOM_MAX } from '../src/photo.js';
+import { photoPixels, photoCrop, photoTint, PHOTO_W, PHOTO_H, PHOTO_BYTES, photoFile, ZOOM_MAX, ZOOM_MIN, photoPlace } from '../src/photo.js';
 
 const solid = (r, g, b) => {
   const d = new Uint8ClampedArray(PHOTO_W * PHOTO_H * 4);
@@ -54,4 +54,15 @@ test('in the theme’s colours: dark to the darker colour, light to the lighter,
   const f = new Uint8ClampedArray([0, 0, 0, 255]);
   photoTint(f, { background: '#101010', text: '#F0F0F0' }, 1);
   assert.deepEqual([...f.slice(0, 3)], [16, 16, 16], 'faded all the way: the background');
+});
+
+test('zoomed out: the whole picture, smaller, placed by the sliders; 1 fills the screen', () => {
+  const [x1, y1, w1, h1] = photoPlace(3000, 1000, 0.5, 0.5, 1);
+  assert.ok(Math.abs(h1 - PHOTO_H) < 1e-9 && w1 >= PHOTO_W, 'zoom 1: the height fills, the width is cut');
+  assert.ok(x1 <= 0 && Math.abs(y1) < 1e-9);
+  const [x, y, w, h] = photoPlace(3000, 1000, 0, 1, 0.5);
+  assert.ok(Math.abs(h - PHOTO_H / 2) < 1e-9, 'half as high');
+  assert.ok(Math.abs(y - PHOTO_H / 2) < 1e-9, 'at the bottom');
+  assert.equal(x, 0, 'at the left');
+  assert.deepEqual(photoPlace(800, 800, 0.5, 0.5, 0.01), photoPlace(800, 800, 0.5, 0.5, ZOOM_MIN), 'kept in range');
 });

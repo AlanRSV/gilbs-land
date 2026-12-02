@@ -19,7 +19,7 @@ import { lintBundle } from './gallerylint.js';
 import { themeDirOf, downloadNames, FOLDER_MAX, fileKind, nameFromFile } from './gallery.js';
 import { installBundle } from './install.js';
 import { shareHtml, setupShare, loadMe } from './account.js';
-import { PHOTO_DIR, PHOTO_FADE, ZOOM_MAX, photoFile, renderPhoto, loadPicture, photoJpeg } from './photo.js';
+import { PHOTO_DIR, PHOTO_FADE, ZOOM_MIN, ZOOM_MAX, photoFile, renderPhoto, loadPicture, photoJpeg } from './photo.js';
 import { setIdlePhoto } from './layouts.js';
 
 const DRAFT_KEY = 'gilbs-land.draft';
@@ -150,7 +150,7 @@ function photoSave() {
   catch { /* (too big for this browser's storage: kept until the page closes) */ }
 }
 function photoRender() {                          // (again when the settings, or a tinted one's colours, change)
-  const c = photo.p?.tint ? rawColors() : null;
+  const c = photo.p ? rawColors() : null;              // (the background round a zoomed-out photo; a tinted one's colours)
   const key = photo.p && photo.img?.complete ? JSON.stringify([photo.p.x, photo.p.y, photo.p.fade, photo.p.zoom, photo.p.tint,
     photo.img.src.length, c && [c.background, c.text]]) : '';
   if (key && key === photo.key && photo.out) return;
@@ -185,8 +185,8 @@ function photoBlock() {
         <input type="range" id="bc-photo-fade" min="0" max="0.8" step="0.05" value="${p.fade}"></label>
       <label class="field">Left – right <input type="range" id="bc-photo-x" min="0" max="1" step="0.01" value="${p.x}"></label>
       <label class="field">Up – down <input type="range" id="bc-photo-y" min="0" max="1" step="0.01" value="${p.y}"></label>
-      <label class="field">Zoom <span class="faint">${(p.zoom || 1).toFixed(1)}×</span>
-        <input type="range" id="bc-photo-zoom" min="1" max="${ZOOM_MAX}" step="0.05" value="${p.zoom || 1}"></label>
+      <label class="field">Zoom <span class="faint">${(p.zoom || 1).toFixed(2)}× (under 1: the whole photo, the background round it)</span>
+        <input type="range" id="bc-photo-zoom" min="${ZOOM_MIN}" max="${ZOOM_MAX}" step="0.05" value="${p.zoom || 1}"></label>
       <label class="row" style="gap:8px;font-size:13px"><input type="checkbox" id="bc-photo-tint" ${p.tint ? 'checked' : ''}>
         In the theme’s colours <span class="faint">(its background and text; the fade then goes toward the background)</span></label>` : ''}`;
 }
@@ -707,7 +707,7 @@ export function setupBundle() {
       return;
     }
     const L = layEd, col = shownColors(), sel = bun.layout === 'own' ? L.sel : -1;
-    if (photo.p?.tint) photoRender();                  // (a tinted photo follows the colours)
+    if (photo.p) photoRender();                        // (it follows the colours: round it, or all of it when tinted)
     setIdlePhoto(photo.out?.canvas);
     const paint = (c) => {
       if (L.screen === 'np') drawLayout(cv, L.els, c, sel, undefined, L.header);
@@ -880,7 +880,7 @@ export function setupBundle() {
       draw();
       const lbl = ev.target.closest('label')?.querySelector('.faint');
       if (k === 'fade' && lbl) lbl.textContent = `${Math.round(photo.p.fade * 100)}%`;
-      if (k === 'zoom' && lbl) lbl.textContent = `${photo.p.zoom.toFixed(1)}×`;
+      if (k === 'zoom' && lbl) lbl.textContent = `${photo.p.zoom.toFixed(2)}× (under 1: the whole photo, the background round it)`;
     });
     $(id)?.addEventListener('change', photoSave);
   }

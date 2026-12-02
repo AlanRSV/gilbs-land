@@ -34,7 +34,7 @@ export function photoPixels(data, fade = PHOTO_FADE) {
   return { bytes, shown };
 }
 
-export const ZOOM_MAX = 4;
+export const ZOOM_MIN = 0.25, ZOOM_MAX = 4;
 
 /** The crop: the part of an iw x ih picture that fills the screen, at pos (0..1 each way) and zoom (1: the
  * whole picture's width or height, up to ZOOM_MAX): [sx, sy, sw, sh]. */
@@ -42,6 +42,14 @@ export function photoCrop(iw, ih, px = 0.5, py = 0.5, zoom = 1) {
   const z = Math.min(ZOOM_MAX, Math.max(1, +zoom || 1));
   const s = Math.max(PHOTO_W / iw, PHOTO_H / ih) * z, sw = PHOTO_W / s, sh = PHOTO_H / s;
   return [(iw - sw) * px, (ih - sh) * py, sw, sh];
+}
+
+/** Where the whole picture goes on the screen, at pos (0..1 each way) and zoom (ZOOM_MIN..ZOOM_MAX; 1 fills
+ * the screen; under 1 it is smaller and the rest is the background): [dx, dy, dw, dh]. */
+export function photoPlace(iw, ih, px = 0.5, py = 0.5, zoom = 1) {
+  const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, +zoom || 1));
+  const s = Math.max(PHOTO_W / iw, PHOTO_H / ih) * z, dw = iw * s, dh = ih * s;
+  return [(PHOTO_W - dw) * px, (PHOTO_H - dh) * py, dw, dh];
 }
 
 const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(String(h).slice(i, i + 2), 16) || 0);
@@ -57,6 +65,7 @@ export function photoTint(data, colors, fade = PHOTO_FADE) {
   const [dark, light] = lum(bg) <= lum(fg) ? [bg, fg] : [fg, bg];
   const f = Math.min(1, Math.max(0, fade));
   for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) { data[i] = bg[0]; data[i + 1] = bg[1]; data[i + 2] = bg[2]; data[i + 3] = 255; continue; }   // (round a smaller picture: the background)
     const l = (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) / 255;
     for (let k = 0; k < 3; k++) {
       const v = dark[k] + (light[k] - dark[k]) * l;
@@ -65,15 +74,26 @@ export function photoTint(data, colors, fade = PHOTO_FADE) {
   }
 }
 
-// the crop drawn on a 320 x 170 canvas: [canvas, context]
+// the picture placed on a 320 x 170 canvas (transparent round it when zoomed out): [canvas, context]
 function cropped(img, p) {
   const cv = document.createElement('canvas');
   cv.width = PHOTO_W;
   cv.height = PHOTO_H;
   const g = cv.getContext('2d', { willReadFrequently: true });
-  const [sx, sy, sw, sh] = photoCrop(img.naturalWidth || img.width, img.naturalHeight || img.height, p.x, p.y, p.zoom);
-  g.drawImage(img, sx, sy, sw, sh, 0, 0, PHOTO_W, PHOTO_H);
+  const [dx, dy, dw, dh] = photoPlace(img.naturalWidth || img.width, img.naturalHeight || img.height, p.x, p.y, p.zoom);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, dx, dy, dw, dh);
   return [cv, g];
+}
+
+// round a zoomed-out picture: the theme's background (black without one); RGBA pixels, in place
+function fillRound(data, colors) {
+  const bg = hexRgb(colors?.background || '#000000');
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] < 255) {
+    const a = data[i + 3] / 255;
+    for (let k = 0; k < 3; k++) data[i + k] = Math.round(data[i + k] * a + bg[k] * (1 - a));
+    data[i + 3] = 255;
+  }
 }
 
 /** In the browser: the photo as the player shows it, from an <img>, its settings and the theme's colours
@@ -83,6 +103,7 @@ export function renderPhoto(img, p, colors = null) {
   const im = g.getImageData(0, 0, PHOTO_W, PHOTO_H);
   const tint = p.tint && colors;
   if (tint) photoTint(im.data, colors, p.fade);
+  else fillRound(im.data, colors);
   const { bytes, shown } = photoPixels(im.data, tint ? 0 : p.fade);
   im.data.set(shown);
   g.putImageData(im, 0, 0);
@@ -110,6 +131,9 @@ export function photoJpeg(img, p, colors = null) {
     photoTint(im.data, colors, p.fade);
     g.putImageData(im, 0, 0);
   } else {
+    const im = g.getImageData(0, 0, PHOTO_W, PHOTO_H);
+    fillRound(im.data, colors);
+    g.putImageData(im, 0, 0);
     g.fillStyle = `rgba(0,0,0,${Math.min(1, Math.max(0, p.fade))})`;   // (the fade: toward black, as photoPixels)
     g.fillRect(0, 0, PHOTO_W, PHOTO_H);
   }
