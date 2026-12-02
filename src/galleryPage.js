@@ -6,7 +6,7 @@ import { state, esc, render, needWrite, toast } from './app.js';
 import { downloadText } from './player.js';
 import { BUILTINS, RETRO_BUILTINS, parseThemeFile, parseRetroFile, retroDerive, shown, isDark } from './themes.js';
 import { PREVIEW_W, PREVIEW_H } from './themepreview.js';
-import { BUILTIN_LAYOUTS, fullLayout, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS, CHECK_SCREENS, setIdlePhoto } from './layouts.js';
+import { BUILTIN_LAYOUTS, fullLayout, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS, CHECK_SCREENS, setIdlePhoto, withCover } from './layouts.js';
 import { photoFromUrl, photoFile } from './photo.js';
 import { downloadNames, themeDirOf } from './gallery.js';
 import { installBundle } from './install.js';
@@ -29,7 +29,7 @@ function fromUpload(u) {                                  // (phase 5's shape: d
   return { id: u.id, name: u.name, look: u.look, starter: false, about: u.about || '', author: u.author?.name || '',
     tags: u.tags || [], added: u.added || '', themeText: u.theme?.text ?? null, themeBuiltin: u.theme?.builtin || null,
     layoutText: u.layout?.text ?? null, files: { theme: u.theme?.text || '', layout: u.layout?.text || '' },
-    photoUrl: u.photo || null };
+    photoUrl: u.photo || null, coverUrl: u.cover || null, coverSample: u.coverSample || null };
 }
 
 export const gal = {
@@ -58,13 +58,36 @@ function view(b) {
   return v;
 }
 
+// a bundle's own Now Playing cover, once loaded: id -> canvas | null (until then, and without one: its sample, or stripes)
+const covers = new Map(), coverImgs = new Map();
+function coverOf(b) {
+  if (!b.coverUrl) return Promise.resolve(null);
+  if (!covers.has(b.id)) {
+    covers.set(b.id, fetch(b.coverUrl).then((r) => (r.ok ? r.blob() : Promise.reject())).then(createImageBitmap).then((bmp) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 224;
+      c.getContext('2d').drawImage(bmp, 0, 0, 224, 224);
+      coverImgs.set(b.id, c);
+      return c;
+    }).catch(() => null));
+  }
+  return covers.get(b.id);
+}
+/** fn() drawn with the bundle's cover; redraw() once its own picture has loaded (when it wasn't yet). */
+function withBundleCover(b, fn, redraw) {
+  const img = coverImgs.get(b.id);
+  if (b.coverUrl && !img) coverOf(b).then((c) => { if (c) redraw(); });
+  return withCover(img ? 'mine' : b.coverSample || 'stripes', fn, img || null);
+}
+
 /** A card: Now Playing at 2x on the left, Lists and Up Next at 1x stacked beside it (canvas 968 x 340). */
 function drawCard(cv, b) {
   const v = view(b), p = v.parts, g = cv.getContext('2d');
   const one = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c); return c; };
   g.fillStyle = '#000';
   g.fillRect(0, 0, cv.width, cv.height);
-  g.drawImage(one(640, 340, (c) => drawLayout(c, p.np, v.colors, -1, undefined, p.header)), 0, 0);
+  g.drawImage(one(640, 340, (c) => withBundleCover(b, () => drawLayout(c, p.np, v.colors, -1, undefined, p.header),
+    () => { if (cv.isConnected) drawCard(cv, b); })), 0, 0);
   g.drawImage(one(320, 170, (c) => drawList(c, p.list, p.header, v.colors, -1)), 648, 0, 320, 166);
   g.drawImage(one(320, 170, (c) => drawScreen(c, 'next', p.next, p.header, p.list, v.colors, -1)), 648, 174, 320, 166);
 }
@@ -83,7 +106,7 @@ function drawDetail(cv, b, screen) {
     setIdlePhoto(null);
     photoOf(b).then((ph) => { if (ph && gal.open === b.id && (gal.screen === 'idle' || gal.screen === 'check')) { setIdlePhoto(ph.canvas); drawScreen(cv, 'idle', p.idle, p.header, p.list, v.colors, -1); } });
   }
-  if (screen === 'np') drawLayout(cv, p.np, v.colors, -1, undefined, p.header);
+  if (screen === 'np') withBundleCover(b, () => drawLayout(cv, p.np, v.colors, -1, undefined, p.header), () => { if (cv.isConnected) drawDetail(cv, b, screen); });
   else if (screen === 'list' || screen === 'header') drawList(cv, p.list, p.header, v.colors, -1);
   else drawScreen(cv, screen, p[screen], p.header, p.list, v.colors, -1);
 }

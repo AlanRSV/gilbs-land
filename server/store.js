@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 export function openStore(dir) {
-  for (const d of ['bundles', 'previews', 'photos', 'sessions']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  for (const d of ['bundles', 'previews', 'photos', 'covers', 'sessions']) fs.mkdirSync(path.join(dir, d), { recursive: true });
   const bundles = new Map();
   for (const f of fs.readdirSync(path.join(dir, 'bundles'))) {
     if (!f.endsWith('.json')) continue;
@@ -46,6 +46,16 @@ export function openStore(dir) {
     dropPhoto(id, next = false) { try { fs.unlinkSync(path.join(dir, 'photos', `${id}${next ? '.next' : ''}.jpg`)); } catch { /* none */ } },
     movePhoto(id) {
       try { fs.renameSync(path.join(dir, 'photos', `${id}.next.jpg`), path.join(dir, 'photos', `${id}.jpg`)); } catch { /* none */ }
+    },
+    // the Now Playing cover the maker picked (their own picture, a square JPEG): as the photos
+    putCover(id, jpg, next = false) { write(path.join('covers', `${id}${next ? '.next' : ''}.jpg`), jpg); },
+    getCover(id, next = false) {
+      if (!safe(id)) return null;
+      try { return fs.readFileSync(path.join(dir, 'covers', `${id}${next ? '.next' : ''}.jpg`)); } catch { return null; }
+    },
+    dropCover(id, next = false) { try { fs.unlinkSync(path.join(dir, 'covers', `${id}${next ? '.next' : ''}.jpg`)); } catch { /* none */ } },
+    moveCover(id) {
+      try { fs.renameSync(path.join(dir, 'covers', `${id}.next.jpg`), path.join(dir, 'covers', `${id}.jpg`)); } catch { /* none */ }
     },
     session(sid) {
       if (!safe(sid)) return null;

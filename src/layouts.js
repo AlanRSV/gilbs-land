@@ -374,11 +374,14 @@ export function setCover(pick, img) {
   cover.pick = COVERS.some(([id]) => id === pick) && (pick !== 'mine' || cover.mine) ? pick : 'stripes';
 }
 export const coverPick = () => cover.pick;
-/** fn() drawn with another cover (the shared preview never carries the user's own picture). */
-export function withCover(pick, fn) {
-  const was = cover.pick;
-  cover.pick = pick;
-  try { return fn(); } finally { cover.pick = was; }
+/** The user's own cover picture (a 224 x 224 canvas), or null. */
+export const coverImage = () => cover.mine;
+/** fn() drawn with another cover: one of COVERS, or 'mine' with img (a gallery bundle's own picture). */
+export function withCover(pick, fn, img = null) {
+  const was = cover.pick, wasMine = cover.mine;
+  cover.pick = pick === 'mine' && !img && !cover.mine ? 'stripes' : pick;
+  if (img) cover.mine = img;
+  try { return fn(); } finally { cover.pick = was; cover.mine = wasMine; }
 }
 function seeded(n) { let s = n; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
 function coverArt(pick) {

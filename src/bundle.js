@@ -12,7 +12,7 @@ import { TOKENS, GRAD_KEYS, gradsOf, selStyle, mix, BUILTINS, derive, themeFileT
   retroDerive, retroFileText, parseRetroFile, retroReadability } from './themes.js';
 import { PREVIEW_W, PREVIEW_H } from './themepreview.js';
 import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS, CHECK_SCREENS,
-  COVERS, setCover, coverPick, withCover } from './layouts.js';
+  COVERS, setCover, coverPick, coverImage, withCover } from './layouts.js';
 import { themeEd, layEd, layoutParts, layoutProps, layoutUnder, wireLayout, isOther, layFile, pictureBlock, setupPicture,
   SIMPLE, pick4 } from './editor.js';
 import { lintBundle } from './gallerylint.js';
@@ -122,12 +122,27 @@ function shareSheet() {
   return out.toDataURL('image/jpeg', 0.5);
 }
 
+/** The cover that goes with an upload (the gallery draws Now Playing with it): the user's own picture as a small
+ *  JPEG, a sample's name, or nothing for the default stripes. */
+function shareCover() {
+  const pick = coverPick(), img = coverImage();
+  if (pick === 'mine' && img) {
+    for (const q of [0.88, 0.78, 0.65, 0.5]) {
+      const url = img.toDataURL('image/jpeg', q);
+      if (url.length * 0.75 < 44 * 1024) return url;
+    }
+    return undefined;
+  }
+  return pick !== 'stripes' && pick !== 'mine' ? pick : undefined;
+}
+
 /** What the share box uploads: the bundle as the server's checks take it, with its picture (shareSheet). */
 function sharePayload() {
   return { look: bun.look, name: bun.name,
     theme: bun.theme === 'builtin' ? { builtin: builtinName() } : { text: themeText() },
     layout: bun.layout === 'own' ? { text: layoutText() } : { builtin: true },
     preview: shareSheet(),
+    ...(shareCover() ? { cover: shareCover() } : {}),
     ...(photo.p && photo.img?.complete ? { photo: photoJpeg(photo.img, photo.p, rawColors()) } : {}) };
 }
 
@@ -789,7 +804,7 @@ export function setupBundle() {
       const c = document.createElement('canvas');
       c.width = c.height = 224;
       c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 224, 224);
-      setCover('mine', c);                               // (only in this page: never saved or shared)
+      setCover('mine', c);                               // (kept in this page only; sharing sends it with the bundle)
       render();
     } catch { status('That picture couldn’t be read.'); }
   });

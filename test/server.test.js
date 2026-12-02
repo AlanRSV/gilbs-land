@@ -18,6 +18,7 @@ const USERS = {
   admin: { id: old(Date.UTC(2019, 0, 1)), username: 'aranrv', roles: [] },
   young: { id: old(Date.now() - 86400e3), username: 'new', roles: [] },
   sheetmaker: { id: old(Date.UTC(2020, 3, 1)), username: 'sheetmaker', roles: ['ROLE'] },
+  covermaker: { id: old(Date.UTC(2020, 4, 1)), username: 'covermaker', roles: ['ROLE'] },
 };
 const calls = [];
 let fake, app, base, dataDir, cfg, msgN = 0;
@@ -335,4 +336,28 @@ test('the preview can be the Colour check sheet, a JPEG: kept, served and posted
   assert.ok(calls.some((c) => c.body.includes('Sheet One') && c.body.includes('preview.jpg')), 'posted as preview.jpg');
   await api(a, `/admin/approve/${up.id}`, 'POST', {});
   assert.equal((await fetch(`${base}/api/bundles/${up.id}/preview.png`)).headers.get('content-type'), 'image/jpeg');
+});
+
+test('a bundle’s cover goes along: its own picture (shown to the admin, served once live) or a sample’s name', async () => {
+  const k = await signIn('covermaker'), a = await signIn('admin');
+  const COVER = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(300)]).toString('base64');
+  assert.equal((await api(k, '/api/uploads', 'POST', bundle('Cover One', { cover: 'data:image/jpeg;base64,AAAA' }))).status, 400, 'not a JPEG');
+  assert.equal((await api(k, '/api/uploads', 'POST', bundle('Cover One', { cover: 'plaid' }))).status, 400, 'no such sample');
+  const up = await (await api(k, '/api/uploads', 'POST', bundle('Cover One', { cover: COVER }))).json();
+  assert.match(await (await api(a, '/admin')).text(), new RegExp(`/admin/cover/${up.id}`));
+  assert.equal((await api(a, `/admin/cover/${up.id}`)).headers.get('content-type'), 'image/jpeg');
+  assert.equal((await fetch(`${base}/api/bundles/${up.id}/cover.jpg`)).status, 404, 'not public while waiting');
+  await api(a, `/admin/approve/${up.id}`, 'POST', {});
+  const live = (await (await api('', '/api/bundles')).json()).find((b) => b.id === up.id);
+  assert.equal(live.cover, `/api/bundles/${up.id}/cover.jpg`);
+  assert.equal(live.coverSample, null);
+  assert.equal((await fetch(`${base}${live.cover}`)).headers.get('content-type'), 'image/jpeg');
+  // a new version with a sample instead: the own picture stays until it's approved, then goes
+  await api(k, `/api/uploads/${up.id}`, 'PUT', bundle('Cover One', { cover: 'sunset' }));
+  assert.equal((await fetch(`${base}${live.cover}`)).status, 200, 'still the live one\'s');
+  await api(a, `/admin/approve/${up.id}`, 'POST', {});
+  const after = (await (await api('', '/api/bundles')).json()).find((b) => b.id === up.id);
+  assert.equal(after.cover, null);
+  assert.equal(after.coverSample, 'sunset');
+  assert.equal((await fetch(`${base}/api/bundles/${up.id}/cover.jpg`)).status, 404);
 });

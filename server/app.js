@@ -1,7 +1,7 @@
 // GILB's Land's server (docs/PLAN.md 7): the built site, Discord sign-in, the gallery's uploads with the
 // user's approval, and the two webhook posts. No dependencies (node:http, node:crypto, fetch).
 //
-//   GET  /api/bundles, /api/bundles/:id/preview.png     the live bundles (public); /photo.jpg its idle photo
+//   GET  /api/bundles, /api/bundles/:id/preview.png     the live bundles (public); /photo.jpg its idle photo, /cover.jpg its cover
 //   GET  /auth/discord, /auth/discord/callback; POST /auth/logout
 //   GET  /api/me, /api/my                               who is signed in, may they upload; their bundles
 //   POST /api/uploads; PUT /api/uploads/:id; DELETE /api/uploads/:id; POST /api/report/:id
@@ -22,6 +22,7 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2',
 };
 const SECURITY = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' };
+const SAMPLE_COVERS = ['sunset', 'night', 'ocean'];    // (layouts.js COVERS: the editor's samples; stripes is the default)
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const imageType = (buf) => (buf[0] === 0xFF && buf[1] === 0xD8 ? 'image/jpeg' : 'image/png');   // (a preview: the sheet's JPEG, or an older PNG)
 const MIN_FIRMWARE = 'v2026.11.25';
@@ -124,7 +125,8 @@ export function createApp(cfg) {
   const publicBundle = (b) => ({ id: b.id, name: b.name, look: b.look, status: b.status, added: b.added, updated: b.updated,
     version: b.version, author: { name: b.author.name }, about: b.about, tags: b.tags, theme: b.theme, layout: b.layout,
     license: b.license, minFirmware: b.minFirmware, preview: `/api/bundles/${b.id}/preview.png`,
-    photo: b.photo ? `/api/bundles/${b.id}/photo.jpg` : null });
+    photo: b.photo ? `/api/bundles/${b.id}/photo.jpg` : null,
+    cover: b.cover === 'own' ? `/api/bundles/${b.id}/cover.jpg` : null, coverSample: SAMPLE_COVERS.includes(b.cover) ? b.cover : null });
   const mine = (b) => ({ ...publicBundle(b), reason: b.reason || '', pendingVersion: !!b.next });
   function accentOf(b) {                                   // (the embed's colour: Modern's accent, Retro's ink)
     try {
@@ -166,7 +168,14 @@ export function createApp(cfg) {
       jpg = Buffer.from(p.photo.slice(23), 'base64');
       if (jpg.length > 80 * 1024 || !(jpg[0] === 0xFF && jpg[1] === 0xD8 && jpg[2] === 0xFF)) bad('The idle screen photo is not a small JPEG.');
     } else if (p.photo != null) bad('The idle screen photo is not a small JPEG.');
-    return { name, look, theme, layout, about, tags, png, jpg, warnings: lint.warnings };
+    let cover = null, coverJpg = null;                    // the Now Playing cover: the maker's own (a square JPEG), a sample's name, or none
+    if (typeof p.cover === 'string' && p.cover.startsWith('data:image/jpeg;base64,')) {
+      coverJpg = Buffer.from(p.cover.slice(23), 'base64');
+      if (coverJpg.length > 48 * 1024 || !(coverJpg[0] === 0xFF && coverJpg[1] === 0xD8 && coverJpg[2] === 0xFF)) bad('The cover is not a small JPEG.');
+      cover = 'own';
+    } else if (SAMPLE_COVERS.includes(p.cover)) cover = p.cover;
+    else if (p.cover != null && p.cover !== 'stripes') bad('The cover is not a small JPEG.');
+    return { name, look, theme, layout, about, tags, png, jpg, cover, coverJpg, warnings: lint.warnings };
   }
 
   // ---- the posts ----
@@ -220,6 +229,8 @@ export function createApp(cfg) {
         Object.assign(b, { theme: b.next.theme, layout: b.next.layout, about: b.next.about, tags: b.next.tags, look: b.next.look });
         if (b.next.photo) store.movePhoto(b.id); else store.dropPhoto(b.id);
         b.photo = !!b.next.photo;
+        if (b.next.cover === 'own') store.moveCover(b.id); else store.dropCover(b.id);
+        b.cover = b.next.cover || null;
         b.version += 1;
         b.next = null;
         store.movePreview(b.id);
@@ -287,9 +298,10 @@ export function createApp(cfg) {
     const card = (b) => {
       const v = b.next && b.status === 'live' ? { ...b, ...b.next } : b;
       const others = all.filter((x) => x.author.discordId === b.author.discordId && x.id !== b.id).map((x) => `${esc(x.name)} (${x.status})`).join(', ');
-      const nx = b.next && b.status === 'live', hasPhoto = nx ? b.next.photo : b.photo;
+      const nx = b.next && b.status === 'live', hasPhoto = nx ? b.next.photo : b.photo, hasCover = (nx ? b.next.cover : b.cover) === 'own';
       return `<article><div class="pics"><img src="/admin/preview/${b.id}${nx ? '?next=1' : ''}" alt="">
-        ${hasPhoto ? `<img src="/admin/photo/${b.id}${nx ? '?next=1' : ''}" alt="" title="The idle screen's photo"><small>Idle screen photo: check it's theirs to share and fine to show</small>` : ''}</div>
+        ${hasPhoto ? `<img src="/admin/photo/${b.id}${nx ? '?next=1' : ''}" alt="" title="The idle screen's photo"><small>Idle screen photo: check it's theirs to share and fine to show</small>` : ''}
+        ${hasCover ? `<img class="cover" src="/admin/cover/${b.id}${nx ? '?next=1' : ''}" alt="" title="The Now Playing cover"><small>Now Playing cover: fine to show in the gallery?</small>` : ''}</div>
         <div><h2>${esc(v.name)} <small>${b.status === 'live' ? 'new version of a live bundle' : 'new'} · ${v.look}</small></h2>
         <p>by <b>${esc(b.author.name)}</b> (${esc(b.author.discordId)})${others ? ` · their others: ${others}` : ''}</p>
         <p>${esc(v.about || '(no description)')}</p><p class="tags">${(v.tags || []).map(esc).join(', ')}</p>
@@ -303,7 +315,7 @@ body{margin:0;background:#0a0a0a;color:#f2f2f2;font:15px/1.5 Inter,system-ui,san
 h1{margin:0 0 4px}article{display:flex;gap:18px;flex-wrap:wrap;background:#141414;border:1px solid #2a2a2a;border-radius:14px;padding:16px;margin:14px 0}
 article img{width:320px;max-width:100%;height:auto;image-rendering:pixelated;border-radius:8px;background:#000;display:block}
 .pics{display:flex;flex-direction:column;gap:6px;align-self:flex-start;max-width:100%}.pics small{color:#999;max-width:320px}
-.pics img:first-child{width:646px}
+.pics img:first-child{width:646px}.pics img.cover{width:160px}
 article>div{flex:1 1 300px;min-width:0}h2{margin:0;font-size:18px}small{color:#999;font-weight:400}p{margin:6px 0}
 pre{background:#000;border:1px solid #2a2a2a;padding:8px;border-radius:8px;max-height:200px;overflow:auto;font-size:12px}
 button{background:#f2f2f2;color:#0a0a0a;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
@@ -365,6 +377,10 @@ document.addEventListener('click', async (e) => {
     }
     if ((mt = p.match(/^\/api\/bundles\/([a-z0-9]+)\/photo\.jpg$/)) && m === 'GET') {
       const b = store.bundles.get(mt[1]), jpg = b && b.status === 'live' && b.photo ? store.getPhoto(b.id) : null;
+      return jpg ? send(res, 200, jpg, 'image/jpeg', { 'Cache-Control': 'public, max-age=300' }) : notFound(res);
+    }
+    if ((mt = p.match(/^\/api\/bundles\/([a-z0-9]+)\/cover\.jpg$/)) && m === 'GET') {
+      const b = store.bundles.get(mt[1]), jpg = b && b.status === 'live' && b.cover === 'own' ? store.getCover(b.id) : null;
       return jpg ? send(res, 200, jpg, 'image/jpeg', { 'Cache-Control': 'public, max-age=300' }) : notFound(res);
     }
     if ((mt = p.match(/^\/api\/bundles\/([a-z0-9]+)\/preview\.png$/)) && m === 'GET') {
@@ -441,6 +457,7 @@ document.addEventListener('click', async (e) => {
       store.save(b);
       if (u.png) store.putPreview(id, u.png);
       if (u.jpg) { store.putPhoto(id, u.jpg); b.photo = true; store.save(b); }
+      if (u.cover) { if (u.coverJpg) store.putCover(id, u.coverJpg); b.cover = u.cover; store.save(b); }
       store.log({ what: 'upload', id, user: s.user.id, name: b.name });
       await notifyQueue(`New upload waiting: **${b.name}** by <@${s.user.id}>${u.jpg ? ', with an idle screen photo' : ''} (${waiting()} waiting). ${cfg.baseUrl}/admin`, u.png, b, 'decide');
       return json(res, 201, mine(b));
@@ -474,12 +491,16 @@ document.addEventListener('click', async (e) => {
         if (u.png) store.putPreview(b.id, u.png);
         if (u.jpg) store.putPhoto(b.id, u.jpg); else store.dropPhoto(b.id);
         b.photo = !!u.jpg;
+        if (u.coverJpg) store.putCover(b.id, u.coverJpg); else store.dropCover(b.id);
+        b.cover = u.cover;
       } else {
         b.next = { theme: u.theme, layout: u.layout, about: u.about, tags: u.tags, look: u.look, at: now };
         b.updated = now;
         if (u.png) store.putPreview(b.id, u.png, true);
         if (u.jpg) store.putPhoto(b.id, u.jpg, true); else store.dropPhoto(b.id, true);
         b.next.photo = !!u.jpg;
+        if (u.coverJpg) store.putCover(b.id, u.coverJpg, true); else store.dropCover(b.id, true);
+        b.next.cover = u.cover;
       }
       store.save(b);
       store.log({ what: 'new version', id: b.id, user: s.user.id });
@@ -502,6 +523,10 @@ document.addEventListener('click', async (e) => {
       if (!isAdmin(s)) return notFound(res);
       if (p === '/admin' && m === 'GET') return send(res, 200, adminPage(), TYPES['.html'], { 'Cache-Control': 'no-store' });
       if (p === '/admin/export' && m === 'GET') return json(res, 200, [...store.bundles.values()], { 'Content-Disposition': 'attachment; filename="gilbs-land-export.json"' });
+      if ((mt = p.match(/^\/admin\/cover\/([a-z0-9]+)$/)) && m === 'GET') {
+        const jpg = store.getCover(mt[1], url.searchParams.get('next') === '1');
+        return jpg ? send(res, 200, jpg, 'image/jpeg') : notFound(res);
+      }
       if ((mt = p.match(/^\/admin\/photo\/([a-z0-9]+)$/)) && m === 'GET') {
         const jpg = store.getPhoto(mt[1], url.searchParams.get('next') === '1');
         return jpg ? send(res, 200, jpg, 'image/jpeg') : notFound(res);
