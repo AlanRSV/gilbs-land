@@ -29,7 +29,7 @@ export const FIELDS = [
   ['', 'Words of my own'],
 ];
 export const FONTS = [['px', 'Pixel (Retro)'], ['s8', 'Small pixel'], ['b13', 'Regular'], ['m13', 'Semibold'],
-  ['t17', 'Large'], ['d28', 'Huge']];
+  ['t17', 'Large'], ['d28', 'Huge (numbers and capitals)']];
 export const ROLES = ['text', 'text_dim', 'text_off', 'accent', 'on_accent', 'background', 'surface', 'divider',
   'sel_bg', 'sel_text', 'bar_fill', 'bar_track', 'badge_bg', 'badge_text', 'hires', 'danger', 'success', 'warn',
   'value', 'scroll', 'panel', 'tone'];
@@ -325,7 +325,11 @@ const CANVAS_FONT = {
   b13: '14px "Noto Sans", "Segoe UI", system-ui, sans-serif', m13: '600 14px "Noto Sans", "Segoe UI", system-ui, sans-serif',
   t17: '600 18px "Noto Sans", "Segoe UI", system-ui, sans-serif', d28: '700 30px "Noto Sans", "Segoe UI", system-ui, sans-serif',
 };
-const cfont = (f) => CANVAS_FONT[f] || CANVAS_FONT.b13;
+// Huge (d28) has only digits, A-Z, "dB" and a few signs: anything else in it is drawn in Large on the player
+// (firmware ui/layout.c draw_text, ui/nav.c lay_font), so the preview does the same.
+const D28_HAS = /^[ %+\-./0-9:A-Zd·…−]*$/;
+export const fontFor = (f, s) => (f === 'd28' && s !== undefined && !D28_HAS.test(s) ? 't17' : f);
+const cfont = (f, s) => CANVAS_FONT[fontFor(f, s)] || CANVAS_FONT.b13;
 const mixHex = (a, b, t) => {
   const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const x = p(a), y = p(b);
@@ -530,7 +534,7 @@ export function drawHeader(g, parts, c, h = {}) {
       icon(g, e.part === 'lock' ? 'lock' : 'speaker', x, y - 10, col);
     } else {
       const s = words[e.part] || '';
-      g.font = cfont(e.font);
+      g.font = cfont(e.font, s);
       const w = s ? Math.ceil(g.measureText(s).width) : 0;
       x -= w + gap;
       g.fillStyle = e.part === 'volume' ? roleOf(c, e.color, c.text) : col;
@@ -552,7 +556,7 @@ export function drawHeader(g, parts, c, h = {}) {
   } else {
     icon(g, h.np ? 'note' : h.icon || 'section', ix, iy, icol);
     const s = h.title ?? 'Library';
-    g.font = cfont(ti.font);
+    g.font = cfont(ti.font, s);
     g.fillStyle = tcol; g.fillText(s, t0, ty);
     if (ti.count && h.count && !h.np) {          // (count=: the list's place, "3/17", at that baseline)
       const tx = t0 + Math.ceil(g.measureText(s).width) + 6;
@@ -626,7 +630,7 @@ export function drawLayout(canvas, els, c, sel = -1, sample = SAMPLE, header = n
       segDraw(g, e.x, +e.y + (e.flow === '1' ? grow : 0), sg.w, sg.h, sg.t, s, col, roleOf(c, e.track, c.surface));
     } else if (e.kind === 'text') {
       const s = e.text !== undefined && e.text !== '' ? e.text : sample[e.field] || '';
-      const f = cfont(e.font || 'b13'), m = FONT_METRICS[e.font || 'b13'] || FONT_METRICS.b13;
+      const fn = fontFor(e.font || 'b13', s), f = cfont(fn), m = FONT_METRICS[fn] || FONT_METRICS.b13;
       const y = +e.y + (e.flow === '1' ? grow : 0), al = e.align === 'c' ? 'center' : e.align === 'r' ? 'right' : 'left';
       const ax = al === 'center' ? e.x + e.w / 2 : al === 'right' ? e.x + e.w : e.x;
       g.font = f;
@@ -653,7 +657,7 @@ export function drawLayout(canvas, els, c, sel = -1, sample = SAMPLE, header = n
   if (sel >= 0 && els[sel]) selection(g, boxOf(els[sel]), resizable(els[sel]));
 }
 
-const textW = (g, font, s) => { g.font = cfont(font); return Math.ceil(g.measureText(s).width); };
+const textW = (g, font, s) => { g.font = cfont(font, s); return Math.ceil(g.measureText(s).width); };
 
 // one list row at y (as ui/nav.c draw_row)
 function drawRow(g, els, row, r, y, sel, c) {
@@ -668,7 +672,7 @@ function drawRow(g, els, row, r, y, sel, c) {
   const clipText = (font, s, x, yb, w, col, align = 'left') => {
     g.save();
     g.beginPath(); g.rect(x, y, Math.max(0, w), row); g.clip();
-    g.font = cfont(font); g.textAlign = align; g.fillStyle = col;
+    g.font = cfont(font, s); g.textAlign = align; g.fillStyle = col;
     g.fillText(s, align === 'right' ? x + w : x, yb);
     g.restore();
   };
@@ -797,7 +801,7 @@ function drawEls(g, els, c, x, dy = 0) {
   };
   const lines2 = (e, s) => {                      // a text's two lines when it wraps, else null
     if (e.wrap !== '2') return null;
-    g.font = cfont(e.font || 'b13');
+    g.font = cfont(e.font || 'b13', s);
     if (g.measureText(s).width <= e.w) return null;
     const words = s.split(' ');
     let a = '';
@@ -885,9 +889,9 @@ function drawEls(g, els, c, x, dy = 0) {
       const s = wordsOf(e);
       if (!s || (x.y1 && y > x.y1)) continue;
       const al = e.align === 'c' ? 'center' : e.align === 'r' ? 'right' : 'left', ax = al === 'center' ? e.x + e.w / 2 : al === 'right' ? e.x + e.w : e.x;
-      const two = lines2(e, s), m = FONT_METRICS[e.font || 'b13'] || FONT_METRICS.b13;
+      const two = lines2(e, s), m = FONT_METRICS[fontFor(e.font || 'b13', s)] || FONT_METRICS.b13;
       g.save(); g.beginPath(); g.rect(e.x, y - 40, e.w, 80); g.clip();
-      g.font = cfont(e.font || 'b13'); g.fillStyle = col; g.textAlign = al;
+      g.font = cfont(e.font || 'b13', s); g.fillStyle = col; g.textAlign = al;
       if (two) {
         const y0 = y - +(e.up || 0), pitch = +(e.pitch || 0) || m.line;
         g.fillText(two[0], ax, y0); g.fillText(two[1], ax, y0 + pitch);
