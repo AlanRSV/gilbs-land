@@ -52,7 +52,8 @@ function fileNameRule(fileName, errors) {
 // ---- themes ----
 /**
  * A theme file, Modern or Retro (look). Modern: all 25 colour keys, each once, as #RRGGBB, and optionally
- * the gradients' background2 and header_bg2 (themes.js GRAD_KEYS), nothing else.
+ * the gradients' background2 and header_bg2 (themes.js GRAD_KEYS) and the selected row's sel_bg2, sel_line and
+ * sel_style (flat, gradient or outline), nothing else.
  * Retro: glass, ink and highlight, each once, as #RRGGBB, nothing else. Comments on their own line, from #.
  * Also returns colors: what the player shows (Modern: the 25; Retro: { glass, ink, highlight }).
  */
@@ -72,13 +73,18 @@ export function lintTheme(text, look = 'modern', fileName = '') {
     const m = /^([a-z_][a-z0-9_]*)=(.*)$/.exec(s);
     if (!m) return errors.push({ line, msg: 'Write key=#RRGGBB, with no spaces (or a comment line starting with #).' });
     const [, key, value] = m;
-    if (!want.includes(key) && !(look !== 'retro' && GRAD_KEYS.some((g) => g.key === key))) {
+    const extra = look !== 'retro' && (GRAD_KEYS.some((g) => g.key === key) || ['sel_bg2', 'sel_line', 'sel_style'].includes(key));
+    if (!want.includes(key) && !extra) {
       return errors.push({ line, msg: look === 'retro'
         ? `“${key}”: a Retro theme names only glass, ink and highlight.`
         : `“${key}”: not one of the 25 colour keys${['bg', 'ok', 'glass', 'ink', 'highlight'].includes(key) ? ' (write the full key, not an alias)' : ''}.` });
     }
     if (seen.has(key)) return errors.push({ line, msg: `“${key}” again (first on line ${seen.get(key)}).` });
     seen.set(key, line);
+    if (key === 'sel_style') {
+      if (!['flat', 'gradient', 'outline'].includes(value)) errors.push({ line, msg: 'sel_style is flat, gradient or outline.' });
+      return;
+    }
     if (!/^#[0-9A-Fa-f]{6}$/.test(value)) {
       errors.push({ line, msg: /[#;]/.test(value.slice(1)) || /\s/.test(value)
         ? 'A comment after a value makes the player skip the line: put comments on their own line.'

@@ -31,3 +31,19 @@ test('only one of them is fine; twice or in a Retro theme is not', () => {
 test('the keys are the firmware’s', () => {
   assert.deepEqual(GRAD_KEYS.map((g) => g.key), ['background2', 'header_bg2']);
 });
+
+test('the selected row: gradient, outline and the line are written, read back and pass the checks', () => {
+  const g = themeFileText('Rowg', { ...base, sel_style: 'gradient', sel_bg2: '#102040', sel_line: '#8FD8FF' });
+  assert.match(g, /\r\nsel_bg2=#102040\r\nsel_line=#8FD8FF\r\n$/);
+  assert.doesNotMatch(g, /sel_style/, 'sel_bg2 alone means gradient on the player');
+  const pg = parseThemeFile(g).colors;
+  assert.equal(pg.sel_style, 'gradient');
+  assert.equal(pg.sel_line, shown('#8FD8FF'));
+  assert.deepEqual(lintTheme(g, 'modern', 'Rowg.txt').errors, []);
+  const o = themeFileText('Rowo', { ...base, sel_style: 'outline' });
+  assert.match(o, /\r\nsel_style=outline\r\n$/);
+  assert.equal(parseThemeFile(o).colors.sel_style, 'outline');
+  assert.deepEqual(lintTheme(o, 'modern', 'Rowo.txt').errors, []);
+  assert.ok(lintTheme(o.replace('outline', 'wiggly'), 'modern', 'Rowo.txt').errors.some((e) => /flat, gradient or outline/.test(e.msg)));
+  assert.doesNotMatch(themeFileText('Flat', base), /sel_bg2|sel_style|sel_line/, 'a flat row writes nothing new');
+});

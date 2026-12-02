@@ -148,8 +148,24 @@ export function themeFileText(name, colors) {
   const grads = GRAD_KEYS.filter((g) => colors[g.key]);
   if (grads.length) lines.push('# gradients (GILB newer than v2026.12.01; older GILB shows the top colours flat)');
   for (const g of grads) lines.push(`${g.key}=${colors[g.key].toUpperCase()}`);
+  const st = selStyle(colors);
+  if (st !== 'flat' || colors.sel_line) {
+    lines.push('# the selected row (GILB newer than v2026.12.01; older GILB fills it flat)');
+    if (st === 'gradient') lines.push(`sel_bg2=${(colors.sel_bg2 || colors.sel_bg).toUpperCase()}`);
+    if (st === 'outline') lines.push('sel_style=outline');
+    if (colors.sel_line) lines.push(`sel_line=${colors.sel_line.toUpperCase()}`);
+  }
   return lines.join('\r\n') + '\r\n';
 }
+
+/**
+ * Look: Modern's selected row (firmware theme.h, ui/frame.c ui_sel): sel_style flat (the default), gradient
+ * (sel_bg at the row's top to sel_bg2 at its foot; a file's sel_bg2= alone means gradient) or outline (a 1-px
+ * frame in sel_bg); sel_line= adds a 1-px line in that colour along the row's top. Kept in a theme's colours
+ * as sel_style, sel_bg2, sel_line.
+ */
+export const SEL_STYLES = ['flat', 'gradient', 'outline'];
+export const selStyle = (c) => (SEL_STYLES.includes(c?.sel_style) ? c.sel_style : c?.sel_bg2 ? 'gradient' : 'flat');
 
 /**
  * Look: Modern's gradients (firmware theme.h grad; ui/frame.c ui_fill): a theme file may add background2
@@ -161,7 +177,9 @@ export const GRAD_KEYS = [
   { key: 'background2', top: 'background', label: 'Background, bottom', hint: 'The body fades to this at the screen’s foot', y0: 20, y1: 169 },
   { key: 'header_bg2', top: 'header_bg', label: 'Header, bottom', hint: 'The header fades to this at its foot', y0: 0, y1: 18 },
 ];
-export const gradsOf = (c) => Object.fromEntries(GRAD_KEYS.filter((g) => c && c[g.key]).map((g) => [g.key, c[g.key]]));
+/** A theme's optional extras (gradients, the selected row's style): kept when Simple mode works out the 25. */
+export const gradsOf = (c) => Object.fromEntries([...GRAD_KEYS.map((g) => g.key), 'sel_bg2', 'sel_line', 'sel_style']
+  .filter((k) => c && c[k]).map((k) => [k, c[k]]));
 
 // ---- reading a file as the player does (firmware/theme/theme_file.c, theme_store.c) ----
 // Lines end at \n; spaces, tabs and \r around keys and values are trimmed. A line starting with # or ;
@@ -211,7 +229,7 @@ function named565(text) {
   const out = {};
   for (const { key, value } of themePairs(text)) {
     const k = THEME_ALIAS[key] || key;
-    if (!KEYS.includes(k) && !GRAD_KEYS.some((g) => g.key === k)) continue;
+    if (!KEYS.includes(k) && !GRAD_KEYS.some((g) => g.key === k) && k !== 'sel_bg2' && k !== 'sel_line') continue;
     const v = parseColour565(value);
     if (v != null) out[k] = v;
   }
@@ -226,6 +244,11 @@ export function parseThemeFile(text) {
   const colors = { ...BASE.colors };
   const n = named565(text);
   for (const [k, v] of Object.entries(n)) colors[k] = from565(v);
+  for (const { key, value } of themePairs(text)) {          // (the row's style, in file order, as theme_file.c)
+    if (key === 'sel_bg2' && parseColour565(value) != null) colors.sel_style = 'gradient';
+    else if (key === 'sel_style' && SEL_STYLES.includes(value.toLowerCase())) colors.sel_style = value.toLowerCase();
+  }
+  if (colors.sel_style === 'flat') delete colors.sel_style;
   return { colors, applied: Object.keys(n).length };
 }
 

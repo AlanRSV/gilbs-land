@@ -253,6 +253,24 @@ function themeFill(g, c, key, x, y, w, h) {
   } else g.fillStyle = top;
   g.fillRect(x, y, w, h);
 }
+/** The cursor's row in the theme's style (themes.js selStyle; firmware ui/frame.c ui_sel). */
+function selRow(g, c, col, x, y, w, h) {
+  const st = c.sel_style === 'outline' || c.sel_style === 'gradient' ? c.sel_style : c.sel_bg2 ? 'gradient' : 'flat';
+  if (st === 'outline') {
+    g.strokeStyle = col; g.lineWidth = 1;
+    g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  } else {
+    if (st === 'gradient') {
+      const l = g.createLinearGradient(0, y, 0, y + h - 1);
+      l.addColorStop(0, col);
+      l.addColorStop(1, c.sel_bg2 || col);
+      l._key = 'sel_bg';
+      g.fillStyle = l;
+    } else g.fillStyle = col;
+    g.fillRect(x, y, w, h);
+  }
+  if (c.sel_line) { g.fillStyle = c.sel_line; g.fillRect(x, y, w, 1); }
+}
 const roleOf = (c, r, dflt) => (r === 'panel' ? mixHex(c.background, c.text, 36 / 256) : c[r] || dflt);
 
 // ---- the sample cover: a stand-in for the album's picture (drawn here, so no one's artwork), or the user's own ----
@@ -524,7 +542,7 @@ function drawRow(g, els, row, r, y, sel, c) {
   };
   for (const e of els) {
     const x = e.x, yb = y + e.y;
-    if (e.kind === 'select') { if (sel) { g.fillStyle = roleOf(c, e.color, c.sel_bg); g.fillRect(x, y + e.y, e.w, e.h); } }
+    if (e.kind === 'select') { if (sel) selRow(g, c, roleOf(c, e.color, c.sel_bg), x, y + e.y, e.w, e.h); }
     else if (e.kind === 'box') { g.fillStyle = roleOf(c, e.color, c.divider); g.fillRect(x, y + e.y, e.w, e.h); }
     else if (e.kind === 'frame') { g.strokeStyle = roleOf(c, e.color, c.divider); g.lineWidth = 1; g.strokeRect(x + 0.5, y + e.y + 0.5, e.w - 1, e.h - 1); }
     else if (e.kind === 'mark') {

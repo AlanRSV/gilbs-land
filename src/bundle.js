@@ -8,7 +8,7 @@
 // four steps on the right: Start (a starter or a bundle on the player), Colours, Layout, Finish.
 import { state, esc, render, needWrite, toast } from './app.js';
 import { getDir, writeFileData, listTxt, readTextFile, downloadText, canOpenFolders } from './player.js';
-import { TOKENS, GRAD_KEYS, gradsOf, mix, BUILTINS, derive, themeFileText, parseThemeFile, readability, shown, RETRO_KEYS, RETRO_BUILTINS,
+import { TOKENS, GRAD_KEYS, gradsOf, selStyle, mix, BUILTINS, derive, themeFileText, parseThemeFile, readability, shown, RETRO_KEYS, RETRO_BUILTINS,
   retroDerive, retroFileText, parseRetroFile, retroReadability } from './themes.js';
 import { SCREENS, RETRO_SCREENS, PREVIEW_W, PREVIEW_H, drawPreview } from './themepreview.js';
 import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS,
@@ -52,7 +52,7 @@ function rawColors() {
   }
   return bun.look === 'retro' ? retroDerive(themeEd.retro.c, themeEd.retro.extra) : themeEd.colors;
 }
-const shownColors = () => Object.fromEntries(Object.entries(rawColors()).map(([k, v]) => [k, shown(v)]));
+const shownColors = () => Object.fromEntries(Object.entries(rawColors()).map(([k, v]) => [k, /^#/.test(v) ? shown(v) : v]));
 layEd.colorsFn = shownColors;
 
 /** The theme file's text, or null: a built-in theme has no file. */
@@ -303,7 +303,13 @@ function stepColours() {
     ${GRAD_KEYS.map((g) => `<label class="check-row"><input type="checkbox" data-bc-grad="${g.key}" ${t.colors[g.key] ? 'checked' : ''}>
       Fade the ${g.top === 'header_bg' ? 'header' : 'background'}</label>
       ${t.colors[g.key] ? `<div class="swatches">${swatch('data-bc-key', g.key, t.colors[g.key], g.label, g.hint)}</div>` : ''}`).join('')}
-    <p class="hint">A gradient needs GILB newer than v2026.12.01; older GILB shows the top colour flat.</p>`;
+    <div class="group-title">Selected row</div>
+    <div class="seg" role="group" aria-label="Selected row">${[['flat', 'Flat'], ['gradient', 'Gradient'], ['outline', 'Outline']].map(([v, n]) =>
+      `<button type="button" data-bc-selstyle="${v}" aria-pressed="${selStyle(t.colors) === v}">${n}</button>`).join('')}</div>
+    ${selStyle(t.colors) === 'gradient' ? `<div class="swatches">${swatch('data-bc-key', 'sel_bg2', t.colors.sel_bg2 || t.colors.sel_bg, 'Selected row, bottom', 'The row fades to this at its foot')}</div>` : ''}
+    <label class="check-row"><input type="checkbox" data-bc-selline ${t.colors.sel_line ? 'checked' : ''}> A highlight line along its top</label>
+    ${t.colors.sel_line ? `<div class="swatches">${swatch('data-bc-key', 'sel_line', t.colors.sel_line, 'Highlight line', 'One pixel along the row’s top edge')}</div>` : ''}
+    <p class="hint">Gradients and row styles need GILB newer than v2026.12.01; older GILB draws them flat.</p>`;
   return `<div class="panel-head"><h2>Colours</h2><p>Pick colours and watch the player change. They’re shown as its 16-bit screen shows them.</p></div>
     ${themeChoice()}
     <div class="row" style="justify-content:space-between">
@@ -540,7 +546,8 @@ function placeSpots(ops) {
   if (!box) return;
   // Retro: the player works the 25 out from three, so a setting counts as the one of the three it came out as
   const retro = bun.look === 'retro', col = shownColors();
-  const editKey = (k) => (retro ? RETRO_KEYS.map((r) => r.key).find((r) => shown(themeEd.retro.c[r]).toLowerCase() === col[k]?.toLowerCase()) : k);
+  const editKey = (k) => (retro ? RETRO_KEYS.map((r) => r.key).find((r) => shown(themeEd.retro.c[r]).toLowerCase() === col[k]?.toLowerCase())
+    : TOKENS.some((t) => t.key === k) ? k : null);   // (the extras, gradients' feet and the row's line, have no number)
   const best = new Map();                                 // setting -> its biggest op
   for (const o of ops) {
     const k = editKey(o.key);
@@ -729,6 +736,20 @@ export function setupBundle() {
       render();
     });
   }
+  for (const b of ed.querySelectorAll('[data-bc-selstyle]')) {
+    b.addEventListener('click', () => {
+      const v = b.dataset.bcSelstyle, c = themeEd.colors;
+      if (v === 'flat') { delete c.sel_style; delete c.sel_bg2; }
+      else if (v === 'gradient') { c.sel_style = 'gradient'; c.sel_bg2 = c.sel_bg2 || mix(c.sel_bg, c.background, 0.55); }
+      else { c.sel_style = 'outline'; delete c.sel_bg2; }
+      render();
+    });
+  }
+  ed.querySelector('[data-bc-selline]')?.addEventListener('change', (ev) => {
+    if (ev.target.checked) themeEd.colors.sel_line = mix(themeEd.colors.sel_bg, '#FFFFFF', 0.45);
+    else delete themeEd.colors.sel_line;
+    render();
+  });
   for (const b of ed.querySelectorAll('[data-bc-mode]')) {
     b.addEventListener('click', () => {
       themeEd.mode = b.dataset.bcMode;
