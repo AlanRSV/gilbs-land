@@ -239,6 +239,20 @@ const mixHex = (a, b, t) => {
   const x = p(a), y = p(b);
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
 };
+/** A fill in the background or the header colour, as the player draws it: its gradient when the theme has
+ * one (themes.js GRAD_KEYS), else flat. key: 'background' or 'header_bg'. */
+function themeFill(g, c, key, x, y, w, h) {
+  const two = key === 'header_bg' ? c.header_bg2 : c.background2, top = c[key] || c.background;
+  if (two) {
+    const [y0, y1] = key === 'header_bg' ? [0, 18] : [20, 169];
+    const l = g.createLinearGradient(0, y0, 0, y1);
+    l.addColorStop(0, top);
+    l.addColorStop(1, two);
+    l._key = key;                                        // (bundle.js's numbered spots: which colour this is)
+    g.fillStyle = l;
+  } else g.fillStyle = top;
+  g.fillRect(x, y, w, h);
+}
 const roleOf = (c, r, dflt) => (r === 'panel' ? mixHex(c.background, c.text, 36 / 256) : c[r] || dflt);
 
 // ---- the sample cover: a stand-in for the album's picture (drawn here, so no one's artwork), or the user's own ----
@@ -361,8 +375,7 @@ function icon(g, name, x, y, col) {
  * ui/frame.c). h: { np, title, play, elapsed, vol } (np: Now Playing's header). */
 export function drawHeader(g, parts, c, h = {}) {
   const els = parts && parts.length ? parts : parseSections(BUILTIN_LAYOUTS.Modern).header;
-  g.fillStyle = c.header_bg || c.background;
-  g.fillRect(0, 0, 320, 20);
+  themeFill(g, c, 'header_bg', 0, 0, 320, 20);
   g.fillStyle = c.divider;
   g.fillRect(0, 19, 320, 1);
   g.textBaseline = 'alphabetic';
@@ -428,8 +441,7 @@ export function drawLayout(canvas, els, c, sel = -1, sample = SAMPLE, header = n
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.setTransform(canvas.width / 320, 0, 0, canvas.height / 170, 0, 0);
   drawHeader(g, header, c, { np: true, title: '1 / 3', vol: '-12' });
-  g.fillStyle = c.background;
-  g.fillRect(0, 20, 320, 150);
+  themeFill(g, c, 'background', 0, 20, 320, 150);
   let grow = 0, badgeX = 0;
   for (const e of els) {
     if (e.kind === 'box' || e.kind === 'frame') {
@@ -547,8 +559,7 @@ export function drawList(canvas, list, header, c, sel = -1, rows = SAMPLE_ROWS) 
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.setTransform(canvas.width / 320, 0, 0, canvas.height / 170, 0, 0);
   drawHeader(g, header, c, { title: 'Library', play: 1, elapsed: '0:03' });
-  g.fillStyle = c.background;
-  g.fillRect(0, 20, 320, 150);
+  themeFill(g, c, 'background', 0, 20, 320, 150);
   const row = list.row || 21, nr = Math.min(8, Math.floor(LIST_H / row)), els = list.els;
   for (let s = 0; s < nr && s < rows.length; s++) drawRow(g, els, row, rows[s], LIST_Y + s * row, s === 0, c);
   const sc = els.find((e) => e.kind === 'scroll'), h = nr * row;
@@ -724,8 +735,7 @@ export function drawScreen(canvas, id, sec, header, list, c, sel = -1) {
   g.setTransform(canvas.width / 320, 0, 0, canvas.height / 170, 0, 0);
   const S = SCREEN_SAMPLE[id];
   drawHeader(g, header, c, S.np ? { np: true, title: S.title, vol: '-12' } : { title: S.title });
-  g.fillStyle = c.background;
-  g.fillRect(0, 20, 320, 150);
+  themeFill(g, c, 'background', 0, 20, 320, 150);
   const els = id === 'info' ? sec.els : sec;
   if (id === 'question') {
     drawEls(g, els, c, { words: S.words, icon: 'warn', iconC: c.warn, tone: c.warn });

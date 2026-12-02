@@ -8,7 +8,7 @@
 // four steps on the right: Start (a starter or a bundle on the player), Colours, Layout, Finish.
 import { state, esc, render, needWrite, toast } from './app.js';
 import { getDir, writeFileData, listTxt, readTextFile, downloadText, canOpenFolders } from './player.js';
-import { TOKENS, BUILTINS, derive, themeFileText, parseThemeFile, readability, shown, RETRO_KEYS, RETRO_BUILTINS,
+import { TOKENS, GRAD_KEYS, gradsOf, mix, BUILTINS, derive, themeFileText, parseThemeFile, readability, shown, RETRO_KEYS, RETRO_BUILTINS,
   retroDerive, retroFileText, parseRetroFile, retroReadability } from './themes.js';
 import { SCREENS, RETRO_SCREENS, PREVIEW_W, PREVIEW_H, drawPreview } from './themepreview.js';
 import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS,
@@ -231,7 +231,7 @@ try { showNums = localStorage.getItem('gilbs-land.nums') !== '0'; } catch { /* (
 const numOf = (key) => (bun.look === 'retro' ? RETRO_KEYS.findIndex((k) => k.key === key) : TOKENS.findIndex((t) => t.key === key)) + 1;
 function swatch(attr, key, value, label, hint = '') {
   return `<label class="swatch" title="${esc(hint)}" data-bc-sw="${key}">
-      <span class="num">${numOf(key)}</span>
+      ${numOf(key) ? `<span class="num">${numOf(key)}</span>` : '<span class="num blank"></span>'}
       <input type="color" ${attr}="${key}" value="${String(value).toLowerCase()}" aria-label="${esc(label)}">
       <span class="lbl">${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ''}</span>
       <span class="hex" data-bc-hex="${key}">${esc(String(value).toUpperCase())}</span>
@@ -299,6 +299,11 @@ function stepColours() {
        <p class="hint">The other 21 colours follow from these four. Switch to <b>All colours</b> to fine-tune any of them.</p>`
     : `<div class="scroll">${groups.map((g) => `<div class="group-title">${esc(g)}</div><div class="swatches">
         ${TOKENS.filter((x) => x.group === g).map((x) => swatch('data-bc-key', x.key, t.colors[x.key], x.label, x.hint)).join('')}</div>`).join('')}</div>`;
+  const grads = `<div class="group-title">Gradients</div>
+    ${GRAD_KEYS.map((g) => `<label class="check-row"><input type="checkbox" data-bc-grad="${g.key}" ${t.colors[g.key] ? 'checked' : ''}>
+      Fade the ${g.top === 'header_bg' ? 'header' : 'background'}</label>
+      ${t.colors[g.key] ? `<div class="swatches">${swatch('data-bc-key', g.key, t.colors[g.key], g.label, g.hint)}</div>` : ''}`).join('')}
+    <p class="hint">A gradient needs GILB newer than v2026.12.01; older GILB shows the top colour flat.</p>`;
   return `<div class="panel-head"><h2>Colours</h2><p>Pick colours and watch the player change. They’re shown as its 16-bit screen shows them.</p></div>
     ${themeChoice()}
     <div class="row" style="justify-content:space-between">
@@ -308,6 +313,7 @@ function stepColours() {
     </div>
     ${pictureBlock('bc', 'modern')}
     ${controls}
+    ${grads}
     ${readable}`;
 }
 
@@ -511,7 +517,9 @@ function watchDraw(cv, colors, paint) {
     return v;
   } });
   const note = (x, y, w, h, col) => {
-    if (typeof col !== 'string' || !(w > 0 && h > 0)) return;
+    if (!(w > 0 && h > 0)) return;
+    if (col && col._key) return ops.push({ x, y, w, h, key: col._key });   // (a gradient: layouts.js themeFill)
+    if (typeof col !== 'string') return;
     const key = lastRead.get(col.toLowerCase());
     if (key) ops.push({ x, y, w, h, key });
   };
@@ -687,14 +695,14 @@ export function setupBundle() {
   // the colours
   setupPicture('bc', (s) => {
     if (bun.look === 'retro') { themeEd.retro.c = { ...s.retro }; themeEd.retro.extra = {}; }
-    else { themeEd.mode = 'simple'; themeEd.base = { ...s.modern }; themeEd.colors = derive(themeEd.base); }
+    else { themeEd.mode = 'simple'; themeEd.base = { ...s.modern }; themeEd.colors = { ...derive(themeEd.base), ...gradsOf(themeEd.colors) }; }
     render();
   });
   const hex = (k, v) => { const el = ed.querySelector(`[data-bc-hex="${k}"]`); if (el) el.textContent = v; };
   for (const inp of ed.querySelectorAll('[data-bc-base]')) {
     inp.addEventListener('input', () => {
       themeEd.base[inp.dataset.bcBase] = inp.value.toUpperCase();
-      themeEd.colors = derive(themeEd.base);
+      themeEd.colors = { ...derive(themeEd.base), ...gradsOf(themeEd.colors) };
       hex(inp.dataset.bcBase, inp.value.toUpperCase());
       draw(); lintNow();
     });
@@ -711,6 +719,14 @@ export function setupBundle() {
       themeEd.retro.c[inp.dataset.bcRetro] = inp.value.toUpperCase();
       hex(inp.dataset.bcRetro, inp.value.toUpperCase());
       draw(); lintNow();
+    });
+  }
+  for (const c of ed.querySelectorAll('[data-bc-grad]')) {
+    c.addEventListener('change', () => {
+      const g = GRAD_KEYS.find((x) => x.key === c.dataset.bcGrad);
+      if (c.checked) themeEd.colors[g.key] = mix(themeEd.colors[g.top] || themeEd.colors.background, themeEd.colors.accent, 0.35);
+      else delete themeEd.colors[g.key];
+      render();
     });
   }
   for (const b of ed.querySelectorAll('[data-bc-mode]')) {

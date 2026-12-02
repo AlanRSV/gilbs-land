@@ -3,7 +3,7 @@
 // same on the player and in the previews, even where the two parsers could differ.
 //
 // Each lint returns { errors: [{ line, msg }], warnings: [{ line, msg }] } (line 0: the whole file).
-import { KEYS, BUILTINS, RETRO_BUILTINS, FILE_MAX, NAME_MAX, to565, readability, retroReadability, parseThemeFile,
+import { KEYS, GRAD_KEYS, BUILTINS, RETRO_BUILTINS, FILE_MAX, NAME_MAX, to565, readability, retroReadability, parseThemeFile,
   parseRetroFile, contrast } from './themes.js';
 import { parseLine, OPTS, SCREEN_IDS, LAYOUT_MAX, LROW_MAX, LHDR_MAX, LSCR_MAX } from './layouts.js';
 
@@ -51,7 +51,8 @@ function fileNameRule(fileName, errors) {
 
 // ---- themes ----
 /**
- * A theme file, Modern or Retro (look). Modern: all 25 colour keys, each once, as #RRGGBB, nothing else.
+ * A theme file, Modern or Retro (look). Modern: all 25 colour keys, each once, as #RRGGBB, and optionally
+ * the gradients' background2 and header_bg2 (themes.js GRAD_KEYS), nothing else.
  * Retro: glass, ink and highlight, each once, as #RRGGBB, nothing else. Comments on their own line, from #.
  * Also returns colors: what the player shows (Modern: the 25; Retro: { glass, ink, highlight }).
  */
@@ -68,10 +69,10 @@ export function lintTheme(text, look = 'modern', fileName = '') {
     if (/^\s*#/.test(s)) return;                                  // a comment line (any text)
     if (/^\s*;/.test(s)) return errors.push({ line, msg: 'Start comments with #.' });
     if (!isAscii(s)) return errors.push({ line, msg: 'Only plain ASCII outside comments.' });
-    const m = /^([a-z_]+)=(.*)$/.exec(s);
+    const m = /^([a-z_][a-z0-9_]*)=(.*)$/.exec(s);
     if (!m) return errors.push({ line, msg: 'Write key=#RRGGBB, with no spaces (or a comment line starting with #).' });
     const [, key, value] = m;
-    if (!want.includes(key)) {
+    if (!want.includes(key) && !(look !== 'retro' && GRAD_KEYS.some((g) => g.key === key))) {
       return errors.push({ line, msg: look === 'retro'
         ? `“${key}”: a Retro theme names only glass, ink and highlight.`
         : `“${key}”: not one of the 25 colour keys${['bg', 'ok', 'glass', 'ink', 'highlight'].includes(key) ? ' (write the full key, not an alias)' : ''}.` });
