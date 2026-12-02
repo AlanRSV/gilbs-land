@@ -1,7 +1,7 @@
 // Installing a bundle on the player (docs/PLAN.md 6.4 and 8.2): what to write, decided for both files
 // before either is written, and the one-line edit of GILB.CFG that selects its layout. Pure (no browser):
 // the editor and the tests use the same functions.
-import { THEME_DIR, RETRO_DIR, FILE_MAX } from './themes.js';
+import { THEME_DIR, RETRO_DIR, FILE_MAX, KEYS } from './themes.js';
 import { LAYOUT_DIR, LAYOUT_FILES } from './layouts.js';
 
 export const CFG_FILE = 'GILB.CFG';
@@ -80,3 +80,17 @@ export function lookFileText({ look, theme, layout }) {
 
 /** The download names of a bundle's two files (the same name in two folders, so the downloads say which). */
 export const downloadNames = (name) => ({ theme: `${name} (theme).txt`, layout: `${name} (layout).txt` });
+
+// ---- files opened from the computer (the editor's Start step) ----
+const LAYOUT_SECTION = /^\s*\[(np|list|header|question|slider|info|lyrics|next|spectrum|eq|rename)\]\s*$/m;
+/** What a file is: 'layout', 'retro' (a Retro theme: glass/ink/highlight and no background), 'modern', or null. */
+export function fileKind(text) {
+  if (LAYOUT_SECTION.test(text)) return 'layout';
+  const keys = new Set(String(text).split('\n').map((l) => l.trim()).filter((l) => l && !/^[#;]/.test(l) && l.includes('='))
+    .map((l) => l.slice(0, l.indexOf('=')).trim().toLowerCase()));
+  if (['glass', 'ink', 'highlight'].some((k) => keys.has(k)) && !keys.has('background')) return 'retro';
+  return [...keys].some((k) => KEYS.includes(k) || k === 'bg') ? 'modern' : null;
+}
+/** The bundle's name from a file's: "Dusk.txt", "Dusk (theme).txt" (our downloads) -> "Dusk". */
+export const nameFromFile = (f) => String(f).replace(/\.txt$/i, '').replace(/\s*\((theme|layout)\)$/i, '')
+  .replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 23).trim();

@@ -244,13 +244,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .gal-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .gal-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .gal-search { flex: 1 1 220px; min-width: 0; }
-.gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 16px; }
 .gal-card {
   display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: var(--r-lg); border: 1px solid var(--line);
   background: var(--surface); cursor: pointer; text-align: left; transition: border-color .15s, transform .12s; min-width: 0;
 }
 .gal-card:hover { border-color: var(--line-2); transform: translateY(-2px); }
-.gal-card canvas { width: 100%; height: auto; display: block; border-radius: 10px; background: #000; aspect-ratio: 320 / 170; }
+.gal-card canvas { width: 100%; height: auto; display: block; border-radius: 10px; background: #000; aspect-ratio: 968 / 340; }
 .gal-meta { display: flex; flex-direction: column; gap: 1px; padding: 0 4px; font-size: 14px; }
 .gal-meta b { font-size: 15px; }
 .gal-tags { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 4px 2px; }

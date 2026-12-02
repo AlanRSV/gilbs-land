@@ -16,7 +16,7 @@ import { LAYOUT_DIR, BUILTIN_LAYOUTS, layoutFileText, drawLayout, drawList, draw
 import { themeEd, layEd, layoutParts, layoutProps, layoutUnder, wireLayout, isOther, layFile, pictureBlock, setupPicture,
   SIMPLE, pick4 } from './editor.js';
 import { lintBundle } from './gallerylint.js';
-import { themeDirOf, downloadNames, FOLDER_MAX } from './gallery.js';
+import { themeDirOf, downloadNames, FOLDER_MAX, fileKind, nameFromFile } from './gallery.js';
 import { installBundle } from './install.js';
 import { shareHtml, setupShare, loadMe } from './account.js';
 
@@ -252,6 +252,9 @@ function stepStart() {
       p.layouts.some((l) => l.name.toLowerCase() === t.name.toLowerCase()) ? 'with its layout' : 'colours')).join('')}</div>` : '';
   return `<div class="panel-head"><h2>Pick a starting point</h2>
       <p>Start from one of GILB’s built-in themes, then make it yours. Your work is kept in this browser as you go.</p></div>
+    <div class="row"><button type="button" class="btn small" id="bc-open-btn">Open files from your computer…</button>
+      <input type="file" id="bc-open" accept=".txt,text/plain" multiple hidden>
+      <span class="faint" style="font-size:12px">A theme, a layout, or both (GILB/THEMES, GILB/LAYOUTS).</span></div>
     <h3>Modern</h3>
     <div class="starters">${BUILTINS.map((b) => card(`s:modern:${b.name}`, b.name, b.colors.background,
       [b.colors.text, b.colors.accent, b.colors.sel_bg])).join('')}</div>
@@ -507,6 +510,37 @@ async function startFrom(v, status) {
   render();
 }
 
+// ---- files from the computer: a theme, a layout, or both (one bundle) ----
+
+async function openFiles(files, status) {
+  const read = await Promise.all([...files].map(async (f) => ({ name: f.name, text: await f.text() })));
+  const theme = read.find((f) => fileKind(f.text) === 'modern' || fileKind(f.text) === 'retro');
+  const layout = read.find((f) => fileKind(f.text) === 'layout');
+  if (!theme && !layout) return status('Those aren’t GILB theme or layout files (a theme has key=#RRGGBB lines; a layout has [np], [list]… sections).');
+  if (theme) {
+    bun.look = fileKind(theme.text);
+    bun.theme = 'own';
+    if (bun.look === 'retro') ({ colors: themeEd.retro.c, extra: themeEd.retro.extra } = parseRetroFile(theme.text));
+    else { themeEd.colors = parseThemeFile(theme.text).colors; themeEd.base = pick4(themeEd.colors); themeEd.mode = 'all'; }
+  }
+  if (layout) {
+    Object.assign(layEd, layoutParts(layout.text, lookName(bun.look)));
+    bun.layout = 'own';
+  } else if (theme) {
+    bun.layout = 'builtin';
+    useBuiltinLayout();
+  }
+  bun.name = nameFromFile((theme || layout).name) || bun.name;
+  bun.from = '';
+  bun.full = null;
+  bun.tab = theme ? 'colours' : 'layout';
+  layEd.sel = -1;
+  markOrigin(bun.name);
+  bun.status = '';
+  render();
+  toast(`Opened ${[theme && 'the theme', layout && 'the layout'].filter(Boolean).join(' and ')} of “${bun.name}”.${read.length > (theme ? 1 : 0) + (layout ? 1 : 0) ? ' Other files were left out (one bundle at a time).' : ''}`, 4000);
+}
+
 // ---- the numbered spots: which colour paints what, found by watching the preview being drawn ----
 const spotsOn = () => showNums && bun.tab === 'colours' && bun.theme === 'own' && bun.screen !== 'check';
 /**
@@ -698,6 +732,8 @@ export function setupBundle() {
     });
   }
   for (const b of document.querySelectorAll('[data-bc-start]')) b.addEventListener('click', () => startFrom(b.dataset.bcStart, status));
+  $('bc-open-btn')?.addEventListener('click', () => $('bc-open').click());
+  $('bc-open')?.addEventListener('change', (ev) => { if (ev.target.files?.length) openFiles(ev.target.files, status); });
 
   // the colours
   setupPicture('bc', (s) => {

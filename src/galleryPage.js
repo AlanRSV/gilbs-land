@@ -56,9 +56,15 @@ function view(b) {
   return v;
 }
 
-function drawNp(cv, b) {
-  const v = view(b);
-  drawLayout(cv, v.parts.np, v.colors, -1, undefined, v.parts.header);
+/** A card: Now Playing at 2x on the left, Lists and Up Next at 1x stacked beside it (canvas 968 x 340). */
+function drawCard(cv, b) {
+  const v = view(b), p = v.parts, g = cv.getContext('2d');
+  const one = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c); return c; };
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, cv.width, cv.height);
+  g.drawImage(one(640, 340, (c) => drawLayout(c, p.np, v.colors, -1, undefined, p.header)), 0, 0);
+  g.drawImage(one(320, 170, (c) => drawList(c, p.list, p.header, v.colors, -1)), 648, 0, 320, 166);
+  g.drawImage(one(320, 170, (c) => drawScreen(c, 'next', p.next, p.header, p.list, v.colors, -1)), 648, 174, 320, 166);
 }
 
 function drawDetail(cv, b, screen) {
@@ -116,7 +122,7 @@ function renderGrid() {
     </div>
     ${items.length ? `<div class="gal-grid">${items.map((b) => `
       <button type="button" class="gal-card" data-gal-open="${esc(b.id)}" aria-label="${esc(b.name)}">
-        <canvas data-gal-cv="${esc(b.id)}" width="640" height="340"></canvas>
+        <canvas data-gal-cv="${esc(b.id)}" width="968" height="340"></canvas>
         <span class="gal-meta"><b>${esc(b.name)}</b><span class="muted">by ${esc(b.author)}</span></span>
         <span class="gal-tags">${badges(b)}</span>
       </button>`).join('')}</div>`
@@ -191,7 +197,7 @@ export function setupGallery() {
         if (!en.isIntersecting) continue;
         io.unobserve(en.target);
         const it = gal.items.find((x) => x.id === en.target.dataset.galCv);
-        if (it) drawNp(en.target, it);
+        if (it) drawCard(en.target, it);
       }
     }, { rootMargin: '300px' });
     for (const cv of document.querySelectorAll('[data-gal-cv]')) io.observe(cv);

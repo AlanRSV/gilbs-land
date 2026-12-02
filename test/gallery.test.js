@@ -66,3 +66,14 @@ test('cfgEdit: sets, replaces and removes one line, keeping the rest', () => {
   assert.match(cfgEdit('', 'layout', 'x'.repeat(24)).error, /can’t be/);
   assert.equal(layoutKeyOf('retro'), 'retro_layout');
 });
+
+test('a file from the computer is told apart: layout, Modern theme, Retro theme, neither; its name', async () => {
+  const { fileKind, nameFromFile } = await import('../src/gallery.js');
+  const { themeFileText, BUILTINS } = await import('../src/themes.js');
+  assert.equal(fileKind('# x\r\n[np]\r\ntext 1 2 3 field=title\r\n'), 'layout');
+  assert.equal(fileKind(themeFileText('A', BUILTINS[0].colors)), 'modern');
+  assert.equal(fileKind('glass=#A0B080\r\nink=#202818\r\nhighlight=#506040\r\n'), 'retro');
+  assert.equal(fileKind('hello\nworld=1\n'), null);
+  assert.equal(nameFromFile('Dusk (theme).txt'), 'Dusk');
+  assert.equal(nameFromFile('My Cool Theme!.txt'), 'My Cool Theme');
+});
