@@ -1,5 +1,6 @@
 // The uploads on the volume (docs/PLAN.md 7.3): /data/bundles/<id>.json (the bundle: its files' text inline,
-// each under 5 KB), /data/previews/<id>.png and <id>.next.png, /data/sessions/<sid>.json, /data/log.jsonl.
+// each under 5 KB), /data/previews/<id>.png and <id>.next.png, /data/photos/<id>.jpg and <id>.next.jpg (the
+// idle screen's photo, when the bundle has one), /data/sessions/<sid>.json, /data/log.jsonl.
 // Every write goes to a temporary file, then a rename, so a crash never leaves half a file. All bundles are
 // in memory (a few KB each).
 import fs from 'node:fs';
@@ -7,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 export function openStore(dir) {
-  for (const d of ['bundles', 'previews', 'sessions']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  for (const d of ['bundles', 'previews', 'photos', 'sessions']) fs.mkdirSync(path.join(dir, d), { recursive: true });
   const bundles = new Map();
   for (const f of fs.readdirSync(path.join(dir, 'bundles'))) {
     if (!f.endsWith('.json')) continue;
@@ -35,6 +36,16 @@ export function openStore(dir) {
     },
     movePreview(id) {                                    // (an approved new version's picture becomes the live one)
       try { fs.renameSync(path.join(dir, 'previews', `${id}.next.png`), path.join(dir, 'previews', `${id}.png`)); } catch { /* none */ }
+    },
+    // the idle screen's photo (a JPEG, already cropped to 320 x 170 and faded): as the previews
+    putPhoto(id, jpg, next = false) { write(path.join('photos', `${id}${next ? '.next' : ''}.jpg`), jpg); },
+    getPhoto(id, next = false) {
+      if (!safe(id)) return null;
+      try { return fs.readFileSync(path.join(dir, 'photos', `${id}${next ? '.next' : ''}.jpg`)); } catch { return null; }
+    },
+    dropPhoto(id, next = false) { try { fs.unlinkSync(path.join(dir, 'photos', `${id}${next ? '.next' : ''}.jpg`)); } catch { /* none */ } },
+    movePhoto(id) {
+      try { fs.renameSync(path.join(dir, 'photos', `${id}.next.jpg`), path.join(dir, 'photos', `${id}.jpg`)); } catch { /* none */ }
     },
     session(sid) {
       if (!safe(sid)) return null;

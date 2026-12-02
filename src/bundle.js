@@ -19,7 +19,7 @@ import { lintBundle } from './gallerylint.js';
 import { themeDirOf, downloadNames, FOLDER_MAX, fileKind, nameFromFile } from './gallery.js';
 import { installBundle } from './install.js';
 import { shareHtml, setupShare, loadMe } from './account.js';
-import { PHOTO_DIR, PHOTO_FADE, photoFile, renderPhoto, loadPicture } from './photo.js';
+import { PHOTO_DIR, PHOTO_FADE, photoFile, renderPhoto, loadPicture, photoJpeg } from './photo.js';
 import { setIdlePhoto } from './layouts.js';
 
 const DRAFT_KEY = 'gilbs-land.draft';
@@ -98,12 +98,18 @@ function sharePayload() {
   return { look: bun.look, name: bun.name,
     theme: bun.theme === 'builtin' ? { builtin: builtinName() } : { text: themeText() },
     layout: bun.layout === 'own' ? { text: layoutText() } : { builtin: true },
-    preview: cv.toDataURL('image/png') };
+    preview: cv.toDataURL('image/png'),
+    ...(photo.p && photo.img?.complete ? { photo: photoJpeg(photo.img, photo.p) } : {}) };
 }
 
 /** A gallery bundle into the editor (the gallery's Remix): its colours (or built-in theme) and layout (or
  *  Built-in), named "<name> remix", on the Colours step. b: galleryPage.js's shape. */
 export function remixFrom(b) {
+  photoSet(null);
+  if (b.photoUrl) {
+    fetch(b.photoUrl).then((r) => r.blob()).then((bl) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(bl); }))
+      .then((src) => { photoSet({ src, x: 0.5, y: 0.5, fade: 0 }); render(); }).catch(() => {});
+  }
   if (b.starter) {
     startFromStarter(b.look, b.themeBuiltin);
     bun.from = `s:${b.look}:${b.themeBuiltin}`;
@@ -690,6 +696,7 @@ export function setupBundle() {
       return;
     }
     const L = layEd, col = shownColors(), sel = bun.layout === 'own' ? L.sel : -1;
+    setIdlePhoto(photo.out?.canvas);
     const paint = (c) => {
       if (L.screen === 'np') drawLayout(cv, L.els, c, sel, undefined, L.header);
       else if (isOther(L.screen)) drawScreen(cv, L.screen, L[L.screen], L.header, L.list, c, sel);

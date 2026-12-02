@@ -66,3 +66,37 @@ export async function loadPicture(file) {
   bmp.close?.();
   return cv.toDataURL('image/jpeg', 0.9);
 }
+
+/** For sharing: the crop, faded but not yet dithered, as a small JPEG data URL (the server keeps it; installing
+ * dithers it: photoFromUrl). */
+export function photoJpeg(img, p) {
+  const cv = document.createElement('canvas');
+  cv.width = PHOTO_W;
+  cv.height = PHOTO_H;
+  const g = cv.getContext('2d');
+  const [sx, sy, sw, sh] = photoCrop(img.naturalWidth || img.width, img.naturalHeight || img.height, p.x, p.y);
+  g.drawImage(img, sx, sy, sw, sh, 0, 0, PHOTO_W, PHOTO_H);
+  g.fillStyle = `rgba(0,0,0,${Math.min(1, Math.max(0, p.fade))})`;   // (the fade: toward black, as photoPixels)
+  g.fillRect(0, 0, PHOTO_W, PHOTO_H);
+  for (const q of [0.92, 0.8, 0.65, 0.5]) {
+    const url = cv.toDataURL('image/jpeg', q);
+    if (url.length * 0.75 < 70 * 1024) return url;
+  }
+  return cv.toDataURL('image/jpeg', 0.4);
+}
+
+/** A shared photo (its URL: a 320 x 170 JPEG, already faded) as the player's file and a preview canvas. */
+export async function photoFromUrl(url) {
+  const bmp = await createImageBitmap(await (await fetch(url)).blob());
+  const cv = document.createElement('canvas');
+  cv.width = PHOTO_W;
+  cv.height = PHOTO_H;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bmp, 0, 0, PHOTO_W, PHOTO_H);
+  bmp.close?.();
+  const im = g.getImageData(0, 0, PHOTO_W, PHOTO_H);
+  const { bytes, shown } = photoPixels(im.data, 0);
+  im.data.set(shown);
+  g.putImageData(im, 0, 0);
+  return { canvas: cv, bytes };
+}

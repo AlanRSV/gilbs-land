@@ -1,7 +1,7 @@
 // GILB's Land's server (docs/PLAN.md 7): the built site, Discord sign-in, the gallery's uploads with the
 // user's approval, and the two webhook posts. No dependencies (node:http, node:crypto, fetch).
 //
-//   GET  /api/bundles, /api/bundles/:id/preview.png     the live bundles (public)
+//   GET  /api/bundles, /api/bundles/:id/preview.png     the live bundles (public); /photo.jpg its idle photo
 //   GET  /auth/discord, /auth/discord/callback; POST /auth/logout
 //   GET  /api/me, /api/my                               who is signed in, may they upload; their bundles
 //   POST /api/uploads; PUT /api/uploads/:id; DELETE /api/uploads/:id; POST /api/report/:id
@@ -82,7 +82,7 @@ export function createApp(cfg) {
     }
     return Buffer.concat(chunks);
   }
-  async function body(req, max = 160 * 1024) {
+  async function body(req, max = 256 * 1024) {        // (a preview PNG and an idle photo JPEG, both base64)
     const raw = await rawBody(req, max);
     try { return JSON.parse(raw.toString('utf8') || '{}'); } catch { throw Object.assign(new Error('not JSON'), { code: 400 }); }
   }
@@ -122,7 +122,8 @@ export function createApp(cfg) {
     .filter((b) => b.id !== except && (b.status === 'pending' || b.status === 'live')).map((b) => b.name);
   const publicBundle = (b) => ({ id: b.id, name: b.name, look: b.look, status: b.status, added: b.added, updated: b.updated,
     version: b.version, author: { name: b.author.name }, about: b.about, tags: b.tags, theme: b.theme, layout: b.layout,
-    license: b.license, minFirmware: b.minFirmware, preview: `/api/bundles/${b.id}/preview.png` });
+    license: b.license, minFirmware: b.minFirmware, preview: `/api/bundles/${b.id}/preview.png`,
+    photo: b.photo ? `/api/bundles/${b.id}/photo.jpg` : null });
   const mine = (b) => ({ ...publicBundle(b), reason: b.reason || '', pendingVersion: !!b.next });
   function accentOf(b) {                                   // (the embed's colour: Modern's accent, Retro's ink)
     try {
@@ -156,7 +157,12 @@ export function createApp(cfg) {
       png = Buffer.from(p.preview.slice(22), 'base64');
       if (png.length > 60 * 1024 || !png.subarray(0, 8).equals(PNG_SIG)) bad('The preview picture is not a small PNG.');
     }
-    return { name, look, theme, layout, about, tags, png, warnings: lint.warnings };
+    let jpg = null;                                       // the idle screen's photo: a small JPEG (photo.js), or none
+    if (typeof p.photo === 'string' && p.photo.startsWith('data:image/jpeg;base64,')) {
+      jpg = Buffer.from(p.photo.slice(23), 'base64');
+      if (jpg.length > 80 * 1024 || !(jpg[0] === 0xFF && jpg[1] === 0xD8 && jpg[2] === 0xFF)) bad('The idle screen photo is not a small JPEG.');
+    } else if (p.photo != null) bad('The idle screen photo is not a small JPEG.');
+    return { name, look, theme, layout, about, tags, png, jpg, warnings: lint.warnings };
   }
 
   // ---- the posts ----
@@ -208,6 +214,8 @@ export function createApp(cfg) {
       let updated = false;
       if (b.status === 'live' && b.next) {
         Object.assign(b, { theme: b.next.theme, layout: b.next.layout, about: b.next.about, tags: b.next.tags, look: b.next.look });
+        if (b.next.photo) store.movePhoto(b.id); else store.dropPhoto(b.id);
+        b.photo = !!b.next.photo;
         b.version += 1;
         b.next = null;
         store.movePreview(b.id);
@@ -275,7 +283,9 @@ export function createApp(cfg) {
     const card = (b) => {
       const v = b.next && b.status === 'live' ? { ...b, ...b.next } : b;
       const others = all.filter((x) => x.author.discordId === b.author.discordId && x.id !== b.id).map((x) => `${esc(x.name)} (${x.status})`).join(', ');
-      return `<article><img src="/admin/preview/${b.id}${b.next && b.status === 'live' ? '?next=1' : ''}" alt="">
+      const nx = b.next && b.status === 'live', hasPhoto = nx ? b.next.photo : b.photo;
+      return `<article><div class="pics"><img src="/admin/preview/${b.id}${nx ? '?next=1' : ''}" alt="">
+        ${hasPhoto ? `<img src="/admin/photo/${b.id}${nx ? '?next=1' : ''}" alt="" title="The idle screen's photo"><small>Idle screen photo: check it's theirs to share and fine to show</small>` : ''}</div>
         <div><h2>${esc(v.name)} <small>${b.status === 'live' ? 'new version of a live bundle' : 'new'} · ${v.look}</small></h2>
         <p>by <b>${esc(b.author.name)}</b> (${esc(b.author.discordId)})${others ? ` · their others: ${others}` : ''}</p>
         <p>${esc(v.about || '(no description)')}</p><p class="tags">${(v.tags || []).map(esc).join(', ')}</p>
@@ -287,7 +297,8 @@ export function createApp(cfg) {
 <title>Approvals · GILB's Land</title><style>
 body{margin:0;background:#0a0a0a;color:#f2f2f2;font:15px/1.5 Inter,system-ui,sans-serif;padding:24px;max-width:1000px;margin:auto}
 h1{margin:0 0 4px}article{display:flex;gap:18px;flex-wrap:wrap;background:#141414;border:1px solid #2a2a2a;border-radius:14px;padding:16px;margin:14px 0}
-article img{width:320px;max-width:100%;height:auto;image-rendering:pixelated;border-radius:8px;background:#000;align-self:flex-start}
+article img{width:320px;max-width:100%;height:auto;image-rendering:pixelated;border-radius:8px;background:#000;display:block}
+.pics{display:flex;flex-direction:column;gap:6px;align-self:flex-start}.pics small{color:#999;max-width:320px}
 article>div{flex:1 1 300px;min-width:0}h2{margin:0;font-size:18px}small{color:#999;font-weight:400}p{margin:6px 0}
 pre{background:#000;border:1px solid #2a2a2a;padding:8px;border-radius:8px;max-height:200px;overflow:auto;font-size:12px}
 button{background:#f2f2f2;color:#0a0a0a;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
@@ -346,6 +357,10 @@ document.addEventListener('click', async (e) => {
     if (p === '/api/bundles' && m === 'GET') {
       if (cfg.mockBundles) { try { return send(res, 200, fs.readFileSync(cfg.mockBundles, 'utf8'), TYPES['.json']); } catch { /* none */ } }
       return json(res, 200, [...store.bundles.values()].filter((b) => b.status === 'live').map(publicBundle));
+    }
+    if ((mt = p.match(/^\/api\/bundles\/([a-z0-9]+)\/photo\.jpg$/)) && m === 'GET') {
+      const b = store.bundles.get(mt[1]), jpg = b && b.status === 'live' && b.photo ? store.getPhoto(b.id) : null;
+      return jpg ? send(res, 200, jpg, 'image/jpeg', { 'Cache-Control': 'public, max-age=300' }) : notFound(res);
     }
     if ((mt = p.match(/^\/api\/bundles\/([a-z0-9]+)\/preview\.png$/)) && m === 'GET') {
       const b = store.bundles.get(mt[1]), png = b && b.status === 'live' ? store.getPreview(b.id) : null;
@@ -420,8 +435,9 @@ document.addEventListener('click', async (e) => {
         minFirmware: MIN_FIRMWARE, next: null, messageId: null, reason: '' };
       store.save(b);
       if (u.png) store.putPreview(id, u.png);
+      if (u.jpg) { store.putPhoto(id, u.jpg); b.photo = true; store.save(b); }
       store.log({ what: 'upload', id, user: s.user.id, name: b.name });
-      await notifyQueue(`New upload waiting: **${b.name}** by <@${s.user.id}> (${waiting()} waiting). ${cfg.baseUrl}/admin`, u.png, b, 'decide');
+      await notifyQueue(`New upload waiting: **${b.name}** by <@${s.user.id}>${u.jpg ? ', with an idle screen photo' : ''} (${waiting()} waiting). ${cfg.baseUrl}/admin`, u.png, b, 'decide');
       return json(res, 201, mine(b));
     }
     if ((mt = p.match(/^\/api\/uploads\/([a-z0-9]+)$/)) && (m === 'PUT' || m === 'DELETE')) {
@@ -451,15 +467,19 @@ document.addEventListener('click', async (e) => {
       if (b.status === 'pending') {
         Object.assign(b, { theme: u.theme, layout: u.layout, about: u.about, tags: u.tags, look: u.look, updated: now });
         if (u.png) store.putPreview(b.id, u.png);
+        if (u.jpg) store.putPhoto(b.id, u.jpg); else store.dropPhoto(b.id);
+        b.photo = !!u.jpg;
       } else {
         b.next = { theme: u.theme, layout: u.layout, about: u.about, tags: u.tags, look: u.look, at: now };
         b.updated = now;
         if (u.png) store.putPreview(b.id, u.png, true);
+        if (u.jpg) store.putPhoto(b.id, u.jpg, true); else store.dropPhoto(b.id, true);
+        b.next.photo = !!u.jpg;
       }
       store.save(b);
       store.log({ what: 'new version', id: b.id, user: s.user.id });
       if (b.queueMsg) await closeNotice(b, `**${b.name}**: replaced by a newer version (below).`);
-      await notifyQueue(`New version waiting: **${b.name}** by <@${s.user.id}> (${waiting()} waiting). ${cfg.baseUrl}/admin`, u.png, b, 'decide');
+      await notifyQueue(`New version waiting: **${b.name}** by <@${s.user.id}>${u.jpg ? ', with an idle screen photo' : ''} (${waiting()} waiting). ${cfg.baseUrl}/admin`, u.png, b, 'decide');
       return json(res, 200, mine(b));
     }
     if ((mt = p.match(/^\/api\/report\/([a-z0-9]+)$/)) && m === 'POST') {
@@ -477,6 +497,10 @@ document.addEventListener('click', async (e) => {
       if (!isAdmin(s)) return notFound(res);
       if (p === '/admin' && m === 'GET') return send(res, 200, adminPage(), TYPES['.html'], { 'Cache-Control': 'no-store' });
       if (p === '/admin/export' && m === 'GET') return json(res, 200, [...store.bundles.values()], { 'Content-Disposition': 'attachment; filename="gilbs-land-export.json"' });
+      if ((mt = p.match(/^\/admin\/photo\/([a-z0-9]+)$/)) && m === 'GET') {
+        const jpg = store.getPhoto(mt[1], url.searchParams.get('next') === '1');
+        return jpg ? send(res, 200, jpg, 'image/jpeg') : notFound(res);
+      }
       if ((mt = p.match(/^\/admin\/preview\/([a-z0-9]+)$/)) && m === 'GET') {
         const png = store.getPreview(mt[1], url.searchParams.get('next') === '1') || store.getPreview(mt[1]);
         return png ? send(res, 200, png, 'image/png') : notFound(res);

@@ -294,3 +294,29 @@ test('phase 5b: the bot checks membership (no user token kept), posts buttons; o
     assert.deepEqual(JSON.parse(edit.body).components, []);
   } finally { s.close(); }
 });
+
+test('an idle screen photo goes along: shown to the admin, served once live, dropped by a new version without one', async () => {
+  const k = await signIn('maker'), a = await signIn('admin');
+  const JPG = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(200)]).toString('base64');
+  assert.equal((await api(k, '/api/uploads', 'POST', bundle('Photo One', { photo: 'data:image/jpeg;base64,AAAA' }))).status, 400, 'not a JPEG');
+  const r = await api(k, '/api/uploads', 'POST', bundle('Photo One', { photo: JPG }));
+  assert.equal(r.status, 201);
+  const up = await r.json();
+  assert.ok(calls.at(-1).body.includes('with an idle screen photo') || calls.some((c) => c.body.includes('Photo One') && c.body.includes('idle screen photo')));
+  assert.match(await (await api(a, '/admin')).text(), new RegExp(`/admin/photo/${up.id}`));
+  assert.equal((await api(a, `/admin/photo/${up.id}`)).headers.get('content-type'), 'image/jpeg');
+  assert.equal((await fetch(`${base}/api/bundles/${up.id}/photo.jpg`)).status, 404, 'not public while waiting');
+  await api(a, `/admin/approve/${up.id}`, 'POST', {});
+  const live = (await (await api('', '/api/bundles')).json()).find((b) => b.id === up.id);
+  assert.equal(live.photo, `/api/bundles/${up.id}/photo.jpg`);
+  const got = await fetch(`${base}${live.photo}`);
+  assert.equal(got.headers.get('content-type'), 'image/jpeg');
+  assert.equal(Buffer.from(await got.arrayBuffer())[0], 0xFF);
+  // a new version without a photo: the live one keeps its photo until it's approved, then has none
+  await api(k, `/api/uploads/${up.id}`, 'PUT', bundle('Photo One', { about: 'No photo now.' }));
+  assert.equal((await fetch(`${base}${live.photo}`)).status, 200, 'still the live one\'s');
+  await api(a, `/admin/approve/${up.id}`, 'POST', {});
+  const after = (await (await api('', '/api/bundles')).json()).find((b) => b.id === up.id);
+  assert.equal(after.photo, null);
+  assert.equal((await fetch(`${base}/api/bundles/${up.id}/photo.jpg`)).status, 404);
+});

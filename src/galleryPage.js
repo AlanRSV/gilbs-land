@@ -6,7 +6,8 @@ import { state, esc, render, needWrite, toast } from './app.js';
 import { downloadText } from './player.js';
 import { BUILTINS, RETRO_BUILTINS, parseThemeFile, parseRetroFile, retroDerive, shown, isDark } from './themes.js';
 import { SCREENS as CHECK_SCREENS, RETRO_SCREENS, PREVIEW_W, PREVIEW_H, drawPreview } from './themepreview.js';
-import { BUILTIN_LAYOUTS, fullLayout, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS } from './layouts.js';
+import { BUILTIN_LAYOUTS, fullLayout, drawLayout, drawList, drawScreen, SCREENS as LAY_SCREENS, setIdlePhoto } from './layouts.js';
+import { photoFromUrl, photoFile } from './photo.js';
 import { downloadNames, themeDirOf } from './gallery.js';
 import { installBundle } from './install.js';
 import { remixFrom } from './bundle.js';
@@ -27,7 +28,8 @@ function fromStarter(s) {
 function fromUpload(u) {                                  // (phase 5's shape: docs/PLAN.md 6.2, the files' text inline)
   return { id: u.id, name: u.name, look: u.look, starter: false, about: u.about || '', author: u.author?.name || '',
     tags: u.tags || [], added: u.added || '', themeText: u.theme?.text ?? null, themeBuiltin: u.theme?.builtin || null,
-    layoutText: u.layout?.text ?? null, files: { theme: u.theme?.text || '', layout: u.layout?.text || '' } };
+    layoutText: u.layout?.text ?? null, files: { theme: u.theme?.text || '', layout: u.layout?.text || '' },
+    photoUrl: u.photo || null };
 }
 
 export const gal = {
@@ -67,8 +69,20 @@ function drawCard(cv, b) {
   g.drawImage(one(320, 170, (c) => drawScreen(c, 'next', p.next, p.header, p.list, v.colors, -1)), 648, 174, 320, 166);
 }
 
+// a bundle's idle screen photo, as the player shows it (photo.js), once loaded: id -> { canvas, bytes } | null
+const photos = new Map();
+function photoOf(b) {
+  if (!b.photoUrl) return Promise.resolve(null);
+  if (!photos.has(b.id)) photos.set(b.id, photoFromUrl(b.photoUrl).catch(() => null));
+  return photos.get(b.id);
+}
+
 function drawDetail(cv, b, screen) {
   const v = view(b), p = v.parts;
+  if (screen === 'idle') {                          // (its photo behind the clock, when it has one)
+    setIdlePhoto(null);
+    photoOf(b).then((ph) => { if (ph && gal.open === b.id && gal.screen === 'idle') { setIdlePhoto(ph.canvas); drawScreen(cv, 'idle', p.idle, p.header, p.list, v.colors, -1); } });
+  }
   if (screen === 'np') drawLayout(cv, p.np, v.colors, -1, undefined, p.header);
   else if (screen === 'list' || screen === 'header') drawList(cv, p.list, p.header, v.colors, -1);
   else drawScreen(cv, screen, p[screen], p.header, p.list, v.colors, -1);
@@ -275,8 +289,9 @@ export function setupGallery() {
   $('gal-add')?.addEventListener('click', async () => {
     if (!(await needWrite())) return;
     try {
+      const ph = await photoOf(b), themeName = b.themeText != null ? b.name : b.themeBuiltin;
       const r = await installBundle(state.root, { name: b.name, look: b.look, themeText: b.themeText, layoutText: b.layoutText,
-        selectTheme: b.themeText != null ? b.name : b.themeBuiltin, select: true },
+        selectTheme: themeName, select: true, photo: ph?.bytes || null, photoFile: photoFile(themeName) },
       async (dirs) => confirm(`“${b.name}” is already on the player (${dirs.join(' and ')}) with other contents. Replace it?`));
       if (r.full) return status(`${r.full.dir} is full (${r.full.max} files: ${r.full.files.join(', ')}). Delete one in the editor’s Finish step, or on the player, then try again. Nothing was written.`);
       if (r.cancelled) return status('Nothing was changed.');
