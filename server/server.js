@@ -13,5 +13,15 @@ import { configFromEnv, createApp } from './app.js';
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const cfg = configFromEnv();
   const port = Number(process.env.PORT) || 3000;
-  http.createServer(createApp(cfg)).listen(port, () => console.log(`GILB's Land on port ${port} (data in ${cfg.dataDir}; sign-in ${cfg.clientId && cfg.clientSecret ? 'on' : 'off'})`));
+  const server = http.createServer(createApp(cfg)).listen(port, () => console.log(`GILB's Land on port ${port} (data in ${cfg.dataDir}; sign-in ${cfg.clientId && cfg.clientSecret ? 'on' : 'off'})`));
+  // Railway stops the old deployment with SIGTERM when a new one is live: finish the requests in hand and
+  // leave cleanly (exit 0), so the stop isn't reported as a crash. (Every write to /data is a rename: a
+  // stop never leaves half a file.)
+  const stop = (sig) => {
+    console.log(`${sig}: stopping`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGTERM', () => stop('SIGTERM'));
+  process.on('SIGINT', () => stop('SIGINT'));
 }
