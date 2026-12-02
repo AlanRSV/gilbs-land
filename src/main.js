@@ -3,7 +3,7 @@
 import { state, esc, setRender, toast } from './app.js';
 import { canOpenFolders, pickPlayer, isGilbPlayer } from './player.js';
 import { bun, renderBundle, setupBundle, loadDraft, startFromStarter } from './bundle.js';
-import { renderGallery, setupGallery, gal } from './galleryPage.js';
+import { renderGallery, setupGallery, gal, remixLink } from './galleryPage.js';
 import { acct, loadMe, accountBox, signOut, renderMine, setupMine } from './account.js';
 import { renderHowto } from './howto.js';
 
@@ -11,6 +11,8 @@ import { renderHowto } from './howto.js';
 const page = () => (location.hash.startsWith('#gallery') ? 'gallery' : location.hash === '#mine' ? 'mine'
   : location.hash === '#how-to-share' ? 'howto' : 'create');
 function followHash() {
+  const r = location.hash.match(/^#remix\/([a-z0-9-]+)$/);   // (a gallery bundle's editor link: Copy editor link)
+  if (r) return remixLink(r[1]);
   const m = location.hash.match(/^#gallery\/([a-z0-9-]+)$/);
   if (m) { gal.open = m[1]; gal.screen = 'np'; }
   else if (location.hash === '#gallery') gal.open = null;

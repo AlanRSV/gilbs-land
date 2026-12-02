@@ -306,3 +306,7 @@ a.btn { text-decoration: none; }
 .swatch.flash { animation: flash 1.4s ease-out; }
 @keyframes flash { 0%, 30% { background: rgba(255, 255, 255, .22); } 100% { background: transparent; } }
 .swatch .num.blank { background: transparent; }
+
+/* the colour the player shows (16-bit), under the swatch's own */
+.swatch .hex { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.swatch .hex .shows { font-size: 10px; color: var(--faint); white-space: nowrap; }

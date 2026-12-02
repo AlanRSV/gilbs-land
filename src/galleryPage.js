@@ -156,6 +156,7 @@ function renderDetail(b) {
           : '<p class="hint">Connect your player (top right) to add it straight to it.</p>'}
         <div class="row">
           <button type="button" class="btn small" id="gal-remix">Remix in the editor</button>
+          <button type="button" class="btn small ghost" id="gal-link" title="A link that opens this bundle in the editor">Copy editor link</button>
           ${b.starter ? '' : '<button type="button" class="btn small" id="gal-dl">Download</button><button type="button" class="btn small ghost" id="gal-report">Report</button>'}
         </div>
         <div class="status" id="gal-status" role="status">${esc(gal.status)}</div>
@@ -178,15 +179,33 @@ export function renderGallery() {
 
 // ---- events ----
 let io = null;
-export function setupGallery() {
-  if (!gal.fetched) {                                     // (uploads: from the server; none before phase 5)
+/** The uploads from the server, once (the starters are built in): a promise, settled when they're in. */
+let loading = null;
+function loadItems() {
+  if (!loading) {
     gal.fetched = true;
-    fetch('/api/bundles').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((list) => {
+    loading = fetch('/api/bundles').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((list) => {
       gal.loaded = true;
       if (Array.isArray(list) && list.length) gal.items = [...starters.map(fromStarter), ...list.filter((u) => u.status === 'live').map(fromUpload)];
-      render();
-    }).catch(() => { gal.loaded = 'failed'; render(); });   // (offline, or the dev server: the starters alone)
+    }).catch(() => { gal.loaded = 'failed'; });            // (offline, or the dev server: the starters alone)
   }
+  return loading;
+}
+
+/** A #remix/<id> link: that bundle in the editor (as its Remix button), then the editor. */
+export async function remixLink(id) {
+  await loadItems();
+  const b = gal.items.find((x) => x.id === id);
+  history.replaceState(null, '', '#create');
+  if (b) {
+    remixFrom(b);
+    toast(`“${b.name}” is in the editor: make it yours.`);
+  } else toast('That bundle isn’t in the Gallery: it may have been taken down.', 5000);
+  render();
+}
+
+export function setupGallery() {
+  if (!gal.fetched) loadItems().then(render);
   const $ = (id) => document.getElementById(id);
   const b = gal.open && gal.items.find((x) => x.id === gal.open);
 
@@ -240,6 +259,10 @@ export function setupGallery() {
     remixFrom(b);
     location.hash = '#create';
     toast(`“${b.name}” is in the editor: make it yours.`);
+  });
+  $('gal-link')?.addEventListener('click', async () => {
+    const url = `${location.origin}/#remix/${b.id}`;
+    try { await navigator.clipboard.writeText(url); status(`Copied: ${url}`); } catch { status(`The link: ${url}`); }
   });
   $('gal-dl')?.addEventListener('click', () => {
     const n = downloadNames(b.name);

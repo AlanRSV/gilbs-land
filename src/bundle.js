@@ -229,12 +229,16 @@ try { showNums = localStorage.getItem('gilbs-land.nums') !== '0'; } catch { /* (
 // ---- pieces of the page ----
 /** A colour's number: the same on the preview's spots (Modern: its place among the 25; Retro: 1 to 3). */
 const numOf = (key) => (bun.look === 'retro' ? RETRO_KEYS.findIndex((k) => k.key === key) : TOKENS.findIndex((t) => t.key === key)) + 1;
+/** What the player's 16-bit screen shows for a colour, when it isn't exactly that colour ('' when it is). */
+const playerShows = (v) => { const p = /^#/.test(v) ? shown(v).toUpperCase() : ''; return p && p !== String(v).toUpperCase() ? `player ${p}` : ''; };
 function swatch(attr, key, value, label, hint = '') {
+  hint = hint || TOKENS.find((t) => t.key === key)?.hint || '';
   return `<label class="swatch" title="${esc(hint)}" data-bc-sw="${key}">
       ${numOf(key) ? `<span class="num">${numOf(key)}</span>` : '<span class="num blank"></span>'}
       <input type="color" ${attr}="${key}" value="${String(value).toLowerCase()}" aria-label="${esc(label)}">
       <span class="lbl">${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ''}</span>
-      <span class="hex" data-bc-hex="${key}">${esc(String(value).toUpperCase())}</span>
+      <span class="hex"><span data-bc-hex="${key}">${esc(String(value).toUpperCase())}</span>
+        <small class="shows" data-bc-shows="${key}" title="The player’s screen has 65,536 colours: this is the nearest">${playerShows(value)}</small></span>
     </label>`;
 }
 
@@ -748,7 +752,11 @@ export function setupBundle() {
     }
     render();
   });
-  const hex = (k, v) => { const el = ed.querySelector(`[data-bc-hex="${k}"]`); if (el) el.textContent = v; };
+  const hex = (k, v) => {
+    const el = ed.querySelector(`[data-bc-hex="${k}"]`), sh = ed.querySelector(`[data-bc-shows="${k}"]`);
+    if (el) el.textContent = v;
+    if (sh) sh.textContent = playerShows(v);
+  };
   for (const inp of ed.querySelectorAll('[data-bc-base]')) {
     inp.addEventListener('input', () => {
       themeEd.base[inp.dataset.bcBase] = inp.value.toUpperCase();
