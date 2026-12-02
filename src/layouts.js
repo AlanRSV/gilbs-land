@@ -820,7 +820,8 @@ function drawEls(g, els, c, x, dy = 0) {
     }
     else if (e.kind === 'bar' && e.barkind === 'spectrum') {
       const p = Math.max(2, Math.floor(e.w / 24)), steps = e.style === 'steps', bars = SCREEN_SAMPLE.spectrum.bars;
-      g.fillStyle = roleOf(c, e.back, c.background); g.fillRect(e.x, y, p * 24, e.h);
+      if (!e.back || e.back === 'background') themeFill(g, c, 'background', e.x, y, p * 24, e.h);   // (the theme's gradient behind the bars, as the player: spectrum.c)
+      else { g.fillStyle = roleOf(c, e.back, c.background); g.fillRect(e.x, y, p * 24, e.h); }
       for (let b = 0; b < 24; b++) {
         const bh = Math.round(bars[b] / 100 * (e.h - 4)), bx = e.x + p * b, base = y + e.h - 1;
         if (steps) {
