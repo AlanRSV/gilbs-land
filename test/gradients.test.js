@@ -47,3 +47,13 @@ test('the selected row: gradient, outline and the line are written, read back an
   assert.ok(lintTheme(o.replace('outline', 'wiggly'), 'modern', 'Rowo.txt').errors.some((e) => /flat, gradient or outline/.test(e.msg)));
   assert.doesNotMatch(themeFileText('Flat', base), /sel_bg2|sel_style|sel_line/, 'a flat row writes nothing new');
 });
+
+test('a picture suggests the gradients’ bottom colours from its own, readable under the text', async () => {
+  const { themesFromPicture, contrast } = await import('../src/themes.js');
+  const pic = [{ rgb: [200, 80, 40], share: 0.5 }, { rgb: [60, 30, 120], share: 0.3 }, { rgb: [250, 200, 60], share: 0.2 }];
+  for (const s of themesFromPicture(pic)) {
+    assert.ok(s.feet.background2 && s.feet.header_bg2 && s.feet.sel_bg2, s.label);
+    assert.notEqual(s.feet.background2, s.modern.background, 'the fade goes somewhere');
+    assert.ok(contrast(s.modern.text, s.feet.background2) >= 4.5, `${s.label}: text reads at the foot`);
+  }
+});

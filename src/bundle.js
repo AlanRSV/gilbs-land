@@ -702,7 +702,14 @@ export function setupBundle() {
   // the colours
   setupPicture('bc', (s) => {
     if (bun.look === 'retro') { themeEd.retro.c = { ...s.retro }; themeEd.retro.extra = {}; }
-    else { themeEd.mode = 'simple'; themeEd.base = { ...s.modern }; themeEd.colors = { ...derive(themeEd.base), ...gradsOf(themeEd.colors) }; }
+    else {
+      // (the gradients switched on take their bottom colours from the picture too: themes.js themesFromPicture)
+      const extras = gradsOf(themeEd.colors);
+      for (const k of ['background2', 'header_bg2', 'sel_bg2']) if (extras[k] && s.feet?.[k]) extras[k] = s.feet[k];
+      themeEd.mode = 'simple';
+      themeEd.base = { ...s.modern };
+      themeEd.colors = { ...derive(themeEd.base), ...extras };
+    }
     render();
   });
   const hex = (k, v) => { const el = ed.querySelector(`[data-bc-hex="${k}"]`); if (el) el.textContent = v; };

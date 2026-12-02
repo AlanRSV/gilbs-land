@@ -365,8 +365,10 @@ export function pictureColours(data) {
 const toward = (rgb, to, t) => rgbToHex(rgb.map((c) => c + (to - c) * t));
 
 /**
- * Themes from a picture's colours: [{ label, modern: { background, text, accent, sel_bg }, retro: { glass, ink, highlight } }],
- * a dark one and a light one (and one from a second accent when the picture has two striking colours).
+ * Themes from a picture's colours: [{ label, modern: { background, text, accent, sel_bg }, retro: { glass, ink, highlight },
+ * feet: { background2, header_bg2, sel_bg2 } }], a dark one and a light one (and one from a second accent when the
+ * picture has two striking colours). feet: the gradients' bottom colours from the same picture (its second main
+ * colour for the background's fade, kept readable under the text), for the gradients that are switched on.
  */
 export function themesFromPicture(colours) {
   if (!colours.length) return [];
@@ -374,6 +376,7 @@ export function themesFromPicture(colours) {
   const vivid = colours.filter((c) => c.share >= 0.01 && dist(c.rgb, base) > 60)
     .sort((a, b) => sat(b.rgb) ** 2 * Math.sqrt(b.share) - sat(a.rgb) ** 2 * Math.sqrt(a.share));
   const accents = (vivid.length ? vivid : colours).slice(0, 2).map((c) => c.rgb);
+  const second = (colours.find((c) => c.share >= 0.02 && dist(c.rgb, base) > 40) || { rgb: accents[0] }).rgb;
   const fit = (fg, bg, want) => {                       // fg moved toward white or black until it reads on bg
     const to = isDark(bg) ? 255 : 0;
     for (let t = 0; t <= 1.0001; t += 0.05) {
@@ -391,7 +394,17 @@ export function themesFromPicture(colours) {
     // a dark glass and a light ink
     const glass = dark ? toward(base, 0, 0.6) : toward(base, 255, 0.72);
     const ink = fit(dark ? toward(acc, 255, 0.45) : toward(acc, 0, 0.55), glass, 7);
-    return { label, modern: { background, text: fit(text, background, 7), accent, sel_bg }, retro: { glass, ink, highlight: ink } };
+    const txt = fit(text, background, 7);
+    // the background's fade: the picture's second colour, as dark (or light) as a background, darker (lighter)
+    // still until the text reads on it too
+    let background2 = toward(second, dark ? 0 : 255, dark ? 0.6 : 0.8);
+    for (let t = 0.6; contrast(txt, background2) < 4.5 && t <= 1.0001; t += 0.05) background2 = toward(second, dark ? 0 : 255, t);
+    const feet = {
+      background2,
+      header_bg2: toward(hexToRgb(background), dark ? 0 : 255, dark ? 0.5 : 0.5),
+      sel_bg2: toward(hexToRgb(sel_bg), dark ? 0 : 255, 0.45),
+    };
+    return { label, modern: { background, text: txt, accent, sel_bg }, retro: { glass, ink, highlight: ink }, feet };
   };
   const out = [make('Dark', accents[0], true), make('Light', accents[0], false)];
   if (accents[1] && dist(accents[0], accents[1]) > 80) out.push(make('Dark, second colour', accents[1], true));
